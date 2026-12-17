@@ -17,7 +17,7 @@ const PROFILE_DIR = process.env.EVEREST_PROFILE_DIR || path.join(ROOT, '.browser
 const SCRAPER_SRC = fs.readFileSync(path.join(ROOT, 'everest-scrape.js'), 'utf8');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.css': 'text/css' };
-const STATIC = new Set(['index.html', 'everest-scrape.js', 'everest-bookmark.js']);
+const STATIC = new Set(['index.html', 'everest-scrape.js']);
 
 let busy = false;
 
