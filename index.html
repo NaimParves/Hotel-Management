@@ -940,114 +940,191 @@ function renderAnalysis(){
   $('#anRoomTbl').innerHTML=roomTableHtml(D);}
 
 /* ---------- Excel download (.xlsx made in the browser, no library) ---------- */
-/* A sheet: {name, cols:[widths], rows:[[cell,...]], freeze:'A2'}; a cell: null, a value, or {v, s} with s a style name. */
-const XS={def:0,head:1,title:2,int:3,pct:4,dec:5,pts:6,chg:7,note:8,bint:9,bpct:10,bdec:11,bchg:12,bpts:13,cur:14,prev:19,bold:24};
-const XLSX_STYLES=(()=>{
-  const heat=(hex,a)=>{const c=[1,3,5].map(i=>parseInt(hex.substr(i,2),16)),m=c.map(v=>Math.round(255+(v-255)*a));return 'FF'+m.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();};
-  const lv=[.12,.24,.36,.48,.6];
-  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F4"/></patternFill></fill>',
-    ...lv.map(a=>`<fill><patternFill patternType="solid"><fgColor rgb="${heat('#2a78b5',a)}"/></patternFill></fill>`),
-    ...lv.map(a=>`<fill><patternFill patternType="solid"><fgColor rgb="${heat('#d0862a',a)}"/></patternFill></fill>`)];
-  /* xf: numFmt, font, fill, border */
-  const xf=(n,f,fi,b)=>`<xf numFmtId="${n}" fontId="${f}" fillId="${fi}" borderId="${b||0}"${n?' applyNumberFormat="1"':''}${f?' applyFont="1"':''}${fi?' applyFill="1"':''}${b?' applyBorder="1"':''}/>`;
-  const xfs=[xf(0,0,0),xf(0,1,2,1),xf(0,2,0),xf(3,0,0),xf(9,0,0),xf(164,0,0),xf(165,0,0),xf(166,0,0),xf(0,3,0),
-    xf(3,1,0,2),xf(9,1,0,2),xf(164,1,0,2),xf(166,1,0,2),xf(165,1,0,2),
-    ...[2,3,4,5,6].map(fi=>xf(3,0,fi)),...[7,8,9,10,11].map(fi=>xf(3,0,fi)),xf(0,1,0)];
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="+0&quot; pts&quot;;-0&quot; pts&quot;;0&quot; pts&quot;"/><numFmt numFmtId="166" formatCode="+0%;-0%;0%"/></numFmts>
-<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF5A6774"/><name val="Calibri"/></font></fonts>
-<fills count="${fills.length}">${fills.join('')}</fills>
-<borders count="3"><border/><border><bottom style="thin"><color rgb="FF5A6774"/></bottom></border><border><top style="medium"><color rgb="FF15202A"/></top></border></borders>
-<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>
-<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
-</styleSheet>`;})();
+/* Workbook model: sheets [{name, tab, grid:false, cols:[widths], heights:{row:pt}, rows:[[cell]], merges:['A1:C1'], freeze:'B2', landscape, charts:[{from:[col,row], to:[col,row], ...chart}]}]
+ * A cell is null, a value, or {v, s} where s is a style object {font:{b,i,sz,color}, fill, fmt, align, border} (or an array of them, merged). */
+const XC={ink:'15202A',muted:'5A6774',line:'D4DBE2',sunk:'EEF1F4',tile:'F3F6F9',cur:'2A78B5',prev:'D0862A',up:'12784A',dn:'C0362C',itz:'1F5FBF',gro:'7C3FC8'};
+const xMix=(hex,a)=>[0,2,4].map(i=>Math.round(255+(parseInt(hex.substr(i,2),16)-255)*a).toString(16).padStart(2,'0')).join('').toUpperCase();
+const XFMT={int:'#,##0',pct:'0%',dec:'0.0',nights:'0.0" nights"',
+  chg:'"▲ +"0%;"▼ -"0%;"± "0%',pts:'"▲ +"0" pts";"▼ -"0" pts";"± "0" pts"',dchg:'"▲ +"#,##0;"▼ -"#,##0;"± "0',
+  chgVs:'"▲ +"0%" vs last year";"▼ -"0%" vs last year";"± "0%" vs last year"',ptsVs:'"▲ +"0" pts vs last year";"▼ -"0" pts vs last year";"± "0" pts vs last year"'};
+const XST={
+  title:{font:{b:1,sz:18,color:XC.ink}},sub:{font:{sz:10,color:XC.muted}},eyebrow:{font:{b:1,sz:9,color:XC.muted}},
+  h2:{font:{b:1,sz:13,color:XC.ink}},note:{font:{i:1,sz:9,color:XC.muted}},bold:{font:{b:1}},
+  head:{font:{b:1,sz:10,color:XC.muted},fill:XC.sunk,border:{b:XC.muted},align:'center',wrap:1},
+  headL:{font:{b:1,sz:10,color:XC.muted},fill:XC.sunk,border:{b:XC.muted}},
+  headCur:{font:{b:1,sz:10,color:XC.cur},fill:xMix(XC.cur,.12),border:{b:XC.cur},align:'center',wrap:1},
+  headPrev:{font:{b:1,sz:10,color:'9A5A12'},fill:xMix(XC.prev,.15),border:{b:XC.prev},align:'center',wrap:1},
+  tileK:{font:{b:1,sz:9,color:XC.muted},fill:XC.tile,border:{t:XC.line}},
+  tileV:{font:{b:1,sz:22,color:XC.ink},fill:XC.tile,align:'left'},
+  tileS:{font:{sz:9,color:XC.muted},fill:XC.tile,border:{b:XC.line},align:'left'},
+  int:{fmt:'int'},pct:{fmt:'pct'},dec:{fmt:'dec'},
+  tot:{font:{b:1},border:{t:XC.ink}},sep:{border:{b:XC.line}}};
+const xSign=v=>v==null||!isFinite(v)?{}:Math.round(v*1000)>0?{font:{b:1,color:XC.up}}:Math.round(v*1000)<0?{font:{b:1,color:XC.dn}}:{font:{b:1,color:XC.muted}};
+const xMerge=(...a)=>a.filter(Boolean).reduce((o,s)=>({...o,...s,font:{...(o.font||{}),...(s.font||{})},border:{...(o.border||{}),...(s.border||{})}}),{});
+function xStyles(){
+  const fonts=['<font><sz val="11"/><name val="Calibri"/></font>'],fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'],
+    borders=['<border><left/><right/><top/><bottom/><diagonal/></border>'],fmts=[],xfs=['<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'];
+  const idx=(arr,x)=>{let i=arr.indexOf(x);if(i<0){arr.push(x);i=arr.length-1;}return i;};
+  const keys={};
+  return {
+    id(s){
+      if(!s)return 0;const k=JSON.stringify(s);if(keys[k]!=null)return keys[k];
+      const f=s.font||{};
+      const fi=f.b||f.i||f.sz||f.color?idx(fonts,`<font>${f.b?'<b/>':''}${f.i?'<i/>':''}<sz val="${f.sz||11}"/>${f.color?`<color rgb="FF${f.color}"/>`:''}<name val="Calibri"/></font>`):0;
+      const fl=s.fill?idx(fills,`<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill}"/><bgColor indexed="64"/></patternFill></fill>`):0;
+      const b=s.border||{},side=(n,c,w)=>c?`<${n} style="${w||'thin'}"><color rgb="FF${c}"/></${n}>`:`<${n}/>`;
+      const bo=b.t||b.b||b.l||b.r?idx(borders,`<border>${side('left',b.l)}${side('right',b.r)}${side('top',b.t,b.t===XC.ink?'medium':'thin')}${side('bottom',b.b)}<diagonal/></border>`):0;
+      const code=s.fmt?XFMT[s.fmt]||s.fmt:null;
+      const nf=code?164+idx(fmts,code):0;
+      const al=s.align||s.wrap?`<alignment${s.align?` horizontal="${s.align}"`:''} vertical="center"${s.wrap?' wrapText="1"':''}/>`:'<alignment vertical="center"/>';
+      xfs.push(`<xf numFmtId="${nf}" fontId="${fi}" fillId="${fl}" borderId="${bo}" xfId="0"${nf?' applyNumberFormat="1"':''}${fi?' applyFont="1"':''}${fl?' applyFill="1"':''}${bo?' applyBorder="1"':''} applyAlignment="1">${al}</xf>`);
+      return keys[k]=xfs.length-1;},
+    xml(){return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">`+
+      (fmts.length?`<numFmts count="${fmts.length}">${fmts.map((c,i)=>`<numFmt numFmtId="${164+i}" formatCode="${xmlEsc(c)}"/>`).join('')}</numFmts>`:'')+
+      `<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders>`+
+      `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>`+
+      `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;}};}
 const xmlEsc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
 const colName=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
-function sheetXml(sh){
+const colIdx=s=>s.split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+function sheetXml(sh,ST_,hasDrawing){
   const rows=sh.rows.map((row,ri)=>{
     const cells=(row||[]).map((c,ci)=>{
       if(c==null||c==='')return '';
-      const o=typeof c==='object'?c:{v:c},si=typeof o.s==='number'?o.s:o.s?XS[o.s]:0;
-      if(o.v==null||o.v===''||(typeof o.v==='number'&&!isFinite(o.v))){return si?`<c r="${colName(ci)}${ri+1}" s="${si}"/>`:'';}
+      const o=typeof c==='object'&&!Array.isArray(c)?c:{v:c},st=Array.isArray(o.s)?xMerge(...o.s):o.s,si=ST_.id(st);
       const r=`${colName(ci)}${ri+1}`,s=si?` s="${si}"`:'';
+      if(o.v==null||o.v===''||(typeof o.v==='number'&&!isFinite(o.v)))return si?`<c r="${r}"${s}/>`:'';
       return typeof o.v==='number'?`<c r="${r}"${s}><v>${o.v}</v></c>`:`<c r="${r}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(o.v)}</t></is></c>`;}).join('');
-    return `<row r="${ri+1}">${cells}</row>`;}).join('');
-  const fr=sh.freeze?(()=>{const m=sh.freeze.match(/^([A-Z]+)(\d+)$/);const col=m[1].split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1,row=+m[2]-1;
-    return `<sheetViews><sheetView workbookViewId="0"><pane${col?` xSplit="${col}"`:''}${row?` ySplit="${row}"`:''} topLeftCell="${sh.freeze}" activePane="${col&&row?'bottomRight':row?'bottomLeft':'topRight'}" state="frozen"/></sheetView></sheetViews>`;})():'<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+    const h=sh.heights&&sh.heights[ri+1];
+    return `<row r="${ri+1}"${h?` ht="${h}" customHeight="1"`:''}>${cells}</row>`;}).join('');
+  let pane='';
+  if(sh.freeze){const m=sh.freeze.match(/^([A-Z]+)(\d+)$/),col=colIdx(m[1]),row=+m[2]-1;
+    pane=`<pane${col?` xSplit="${col}"`:''}${row?` ySplit="${row}"`:''} topLeftCell="${sh.freeze}" activePane="${col&&row?'bottomRight':row?'bottomLeft':'topRight'}" state="frozen"/>`;}
+  const sheetPr=`<sheetPr>${sh.tab?`<tabColor rgb="FF${sh.tab}"/>`:''}${sh.landscape?'<pageSetUpPr fitToPage="1"/>':''}</sheetPr>`;
+  const views=`<sheetViews><sheetView workbookViewId="0"${sh.grid===false?' showGridLines="0"':''}${sh.active?' tabSelected="1"':''}>${pane}</sheetView></sheetViews>`;
   const cols=sh.cols?`<cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>`:'';
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${fr}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData></worksheet>`;}
+  const merges=sh.merges&&sh.merges.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(m=>`<mergeCell ref="${m}"/>`).join('')}</mergeCells>`:'';
+  const page=`<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>`+(sh.landscape?'<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/>':'');
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${sheetPr}${views}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData>${merges}${page}${hasDrawing?'<drawing r:id="rId1"/>':''}</worksheet>`;}
+/* A clustered column chart: last year next to this year, data from cell ranges (with cached values so it shows at once). */
+function chartXml(ch){
+  const ns='xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  const txt=(sz,col,b)=>`<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="${sz}"${b?' b="1"':''}><a:solidFill><a:srgbClr val="${col}"/></a:solidFill><a:latin typeface="Calibri"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+  const strCache=a=>`<c:strCache><c:ptCount val="${a.length}"/>${a.map((v,i)=>`<c:pt idx="${i}"><c:v>${xmlEsc(v)}</c:v></c:pt>`).join('')}</c:strCache>`;
+  const ser=(s,i)=>`<c:ser><c:idx val="${i}"/><c:order val="${i}"/><c:tx>${s.nameRef?`<c:strRef><c:f>${s.nameRef}</c:f>${strCache([s.name])}</c:strRef>`:`<c:v>${xmlEsc(s.name)}</c:v>`}</c:tx>`+
+    `<c:spPr><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val="0"/>`+
+    `<c:cat><c:strRef><c:f>${ch.catRef}</c:f>${strCache(ch.cats)}</c:strRef></c:cat>`+
+    `<c:val><c:numRef><c:f>${s.ref}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="${s.vals.length}"/>${s.vals.map((v,j)=>v==null||!isFinite(v)?'':`<c:pt idx="${j}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache></c:numRef></c:val></c:ser>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<c:chartSpace ${ns}><c:roundedCorners val="0"/><c:chart>`+
+    `<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1200" b="1"><a:solidFill><a:srgbClr val="${XC.ink}"/></a:solidFill><a:latin typeface="Calibri"/></a:rPr><a:t>${xmlEsc(ch.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>`+
+    `<c:plotArea><c:layout/><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/><c:varyColors val="0"/>${ch.series.map(ser).join('')}<c:gapWidth val="70"/><c:overlap val="-8"/><c:axId val="500000001"/><c:axId val="500000002"/></c:barChart>`+
+    `<c:catAx><c:axId val="500000001"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="${XC.muted}"/></a:solidFill></a:ln></c:spPr>${txt(900,XC.muted)}<c:crossAx val="500000002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>`+
+    `<c:valAx><c:axId val="500000002"/><c:scaling><c:orientation val="minMax"/>${ch.max!=null?`<c:max val="${ch.max}"/>`:''}<c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="${XC.line}"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="${xmlEsc(ch.fmt)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>${txt(900,XC.muted)}<c:crossAx val="500000001"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>`+
+    `<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea><c:legend><c:legendPos val="t"/><c:overlay val="0"/>${txt(900,XC.ink)}</c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>`+
+    `<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="${XC.line}"/></a:solidFill></a:ln></c:spPr></c:chartSpace>`;}
+function drawingXml(charts,first){
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">`+
+    charts.map((ch,i)=>`<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>${ch.from[0]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${ch.from[1]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>${ch.to[0]}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${ch.to[1]}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>`+
+      `<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="${i+2}" name="Chart ${i+1}"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>`+
+      `<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId${i+1}"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>`).join('')+`</xdr:wsDr>`;}
 /* Minimal ZIP (stored, no compression) */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
 const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
 function zipStore(files){
   const enc=new TextEncoder(),parts=[],central=[];let off=0;
   const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF,dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF;
+  const put=(dv,spec)=>spec.forEach(([o,v,n])=>n===4?dv.setUint32(o,v,true):dv.setUint16(o,v,true));
   files.forEach(([name,text])=>{
     const nb=enc.encode(name),data=enc.encode(text),crc=crc32(data);
-    const h=new DataView(new ArrayBuffer(30));
-    [[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,dt,2],[12,dd,2],[14,crc,4],[18,data.length,4],[22,data.length,4],[26,nb.length,2],[28,0,2]].forEach(([o,v,n])=>n===4?h.setUint32(o,v,true):h.setUint16(o,v,true));
-    const c=new DataView(new ArrayBuffer(46));
-    [[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,dt,2],[14,dd,2],[16,crc,4],[20,data.length,4],[24,data.length,4],[28,nb.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]].forEach(([o,v,n])=>n===4?c.setUint32(o,v,true):c.setUint16(o,v,true));
+    const h=new DataView(new ArrayBuffer(30));put(h,[[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,dt,2],[12,dd,2],[14,crc,4],[18,data.length,4],[22,data.length,4],[26,nb.length,2],[28,0,2]]);
+    const c=new DataView(new ArrayBuffer(46));put(c,[[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,dt,2],[14,dd,2],[16,crc,4],[20,data.length,4],[24,data.length,4],[28,nb.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]]);
     parts.push(new Uint8Array(h.buffer),nb,data);central.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+data.length;});
   const cs=central.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));
-  [[0,0x06054b50,4],[4,0,2],[6,0,2],[8,files.length,2],[10,files.length,2],[12,cs,4],[16,off,4],[20,0,2]].forEach(([o,v,n])=>n===4?e.setUint32(o,v,true):e.setUint16(o,v,true));
+  put(e,[[0,0x06054b50,4],[4,0,2],[6,0,2],[8,files.length,2],[10,files.length,2],[12,cs,4],[16,off,4],[20,0,2]]);
   return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});}
 function xlsxBlob(sheets){
-  const ns='http://schemas.openxmlformats.org';
+  const ns='http://schemas.openxmlformats.org',ST_=xStyles(),files=[],ct=[];
+  let chartNo=0,drawNo=0;
+  sheets.forEach((sh,i)=>{
+    const has=sh.charts&&sh.charts.length;
+    files.push([`xl/worksheets/sheet${i+1}.xml`,sheetXml(sh,ST_,has)]);
+    ct.push(`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`);
+    if(!has)return;
+    const dn=++drawNo,first=chartNo+1;
+    files.push([`xl/worksheets/_rels/sheet${i+1}.xml.rels`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/drawing" Target="../drawings/drawing${dn}.xml"/></Relationships>`]);
+    files.push([`xl/drawings/drawing${dn}.xml`,drawingXml(sh.charts)]);
+    ct.push(`<Override PartName="/xl/drawings/drawing${dn}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`);
+    files.push([`xl/drawings/_rels/drawing${dn}.xml.rels`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${ns}/package/2006/relationships">${sh.charts.map((c,j)=>`<Relationship Id="rId${j+1}" Type="${ns}/officeDocument/2006/relationships/chart" Target="../charts/chart${first+j}.xml"/>`).join('')}</Relationships>`]);
+    sh.charts.forEach(c=>{const n=++chartNo;files.push([`xl/charts/chart${n}.xml`,chartXml(c)]);ct.push(`<Override PartName="/xl/charts/chart${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`);});});
   return zipStore([
-    ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${ct.join('')}</Types>`],
     ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xmlEsc(s.name.slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>${sheets.map((s,i)=>`<sheet name="${xmlEsc(s.name.slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${ns}/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
-    ['xl/styles.xml',XLSX_STYLES],
-    ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(s)])]);}
+    ...files,
+    ['xl/styles.xml',ST_.xml()]]);}
 
-/* The analysis as a workbook: Summary, Monthly, Rooms (chosen year vs the year before). */
+/* The analysis as a workbook laid out like the Analysis tab: Dashboard (tiles + 4 charts), Monthly, Rooms. */
 function analysisSheets(sel,Y){
   const D=anCalc(sel,Y),{P,cur,prev,cy,cyS,pyS,nMon,nBoth,hname}=D;
   const now=new Date(),made=`${now.getDate()} ${MONL[now.getMonth()]} ${now.getFullYear()}, ${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const pc=(c,p)=>c==null||p==null||!p?null:(c-p)/p, pt=(c,p)=>c==null||p==null?null:Math.round(c-p);
-  const fr=v=>v==null?null:v/100;
-  const H=t=>({v:t,s:'head'});
-  /* Summary */
-  const sum=[[{v:`Booking analysis · ${hname}`,s:'title'}],['Compared',`${Y} with ${P}`],['Made',made],['Months imported',`${nMon} in ${Y} · ${nBoth} in both years`],[],
-    [H('Measure'),H(`${P} (same months)`),H(`${Y} (same months)`),H('Change'),H(`${Y} (all imported months)`)],
-    ['Booked nights',{v:nBoth?pyS.nights:null,s:'int'},{v:nBoth?cyS.nights:null,s:'int'},{v:nBoth?pc(cyS.nights,pyS.nights):null,s:'chg'},{v:nMon?cy.nights:null,s:'int'}],
-    ['Occupancy',{v:nBoth?fr(pyS.occ):null,s:'pct'},{v:nBoth?fr(cyS.occ):null,s:'pct'},{v:nBoth?pt(cyS.occ,pyS.occ):null,s:'pts'},{v:nMon?fr(cy.occ):null,s:'pct'}],
-    ['Check-ins',{v:nBoth?pyS.ins:null,s:'int'},{v:nBoth?cyS.ins:null,s:'int'},{v:nBoth?pc(cyS.ins,pyS.ins):null,s:'chg'},{v:nMon?cy.ins:null,s:'int'}],
-    ['Average stay (nights)',{v:nBoth?pyS.stay:null,s:'dec'},{v:nBoth?cyS.stay:null,s:'dec'},{v:nBoth?pc(cyS.stay,pyS.stay):null,s:'chg'},{v:nMon?cy.stay:null,s:'dec'}],
-    [],[{v:'A night counts as booked when the room is booked, has a check-in, or has a check-out + check-in that day.',s:'note'}],
-    [{v:'"Same months" adds up only the months imported in both years, so the change compares like with like. Occupancy change is in percentage points.',s:'note'}],
-    [{v:'Average stay = booked nights ÷ check-ins (approximate for stays that cross month ends). From the imported Everest planning grids.',s:'note'}]];
-  /* Monthly */
-  const ks=[['nights','Booked nights','int'],['occ','Occupancy','pct'],['ins','Check-ins','int'],['stay','Avg. stay','dec']];
+  const S=(...a)=>a.map(x=>typeof x==='string'?XST[x]:x);
+  /* ---- Monthly (the charts read their numbers from here) ---- */
+  const ks=[['nights','Booked nights','int','chg'],['occ','Occupancy','pct','pts'],['ins','Check-ins','int','chg'],['stay','Avg. stay (nights)','dec','chg']];
   const mval=(k,s)=>{const v=METRIC[k].val(s);return v==null?null:k==='occ'?v/100:v;};
-  const mrow=(label,c,p,bold,note)=>[bold?{v:label,s:'bold'}:label,...ks.flatMap(([k,,f])=>{const cv=c?mval(k,c):null,pv=p?mval(k,p):null;const b=bold?'b':'';
-    return [{v:pv,s:b+f},{v:cv,s:b+f},k==='occ'?{v:cv==null||pv==null?null:Math.round((cv-pv)*100),s:b+'pts'}:{v:pc(cv,pv),s:b+'chg'}];}),note?{v:note,s:'note'}:null];
-  const mon=[[H('Month'),...ks.flatMap(([,l])=>[H(`${l} ${P}`),H(`${l} ${Y}`),H(l==='Occupancy'?'Change (pts)':'Change')]),H('Note')],
-    ...MON.map((_,i)=>mrow(MONL[i],cur[i],prev[i],false,(cur[i].partial||prev[i].partial)?'Only part of the month imported':'')),
+  const mrow=(label,c,p,tot,note,last)=>[{v:label,s:S(tot?'tot':null,tot?'bold':null,last?'sep':null)},...ks.flatMap(([k,,f,cf])=>{const cv=c?mval(k,c):null,pv=p?mval(k,p):null;
+    const ch=cf==='pts'?(cv==null||pv==null?null:Math.round((cv-pv)*100)):pc(cv,pv),base=[tot?'tot':null,last?'sep':null];
+    return [{v:pv,s:S(f,...base)},{v:cv,s:S(f,...base,{font:{b:1}})},{v:ch,s:S({fmt:cf,align:'right'},...base,xSign(ch))}];}),{v:note||null,s:S({font:{i:1,sz:9,color:XC.muted}},tot?'tot':null,last?'sep':null)}];
+  const mon=[[{v:'Month',s:S('headL')},...ks.flatMap(([,l,,cf])=>[{v:`${l} ${P}`,s:S('headPrev')},{v:`${l} ${Y}`,s:S('headCur')},{v:cf==='pts'?'Change (pts)':'Change',s:S('head')}]),{v:'Note',s:S('headL')}],
+    ...MON.map((_,i)=>mrow(MONL[i],cur[i],prev[i],false,(cur[i].partial||prev[i].partial)?'Only part of the month imported':'',i===11)),
     mrow(`Months in both years (${nBoth})`,cyS.known?{...cyS,has:true}:null,pyS.known?{...pyS,has:true}:null,true,'')];
-  /* Rooms */
+  /* ---- Dashboard ---- */
+  const dash=[];const put=(r,c,v,s)=>{(dash[r]=dash[r]||[])[c]=s?{v,s}:v;};
+  const merges=[];
+  put(0,0,'BOOKING ANALYSIS',S('eyebrow'));
+  put(1,0,`${hname} · ${Y} compared with ${P}`,S('title'));
+  put(2,0,`Made ${made} · From the imported Everest planning grids · ${nMon} month${nMon===1?'':'s'} imported in ${Y}, ${nBoth} in both years`,S('sub'));
+  const tiles=[
+    ['BOOKED NIGHTS · '+Y,cy.nights,'int',nBoth?{v:pc(cyS.nights,pyS.nights),f:'chgVs'}:null],
+    ['OCCUPANCY',cy.occ==null?null:cy.occ/100,'pct',nBoth?{v:pt(cyS.occ,pyS.occ),f:'ptsVs'}:null],
+    ['CHECK-INS',cy.ins,'int',nBoth?{v:pc(cyS.ins,pyS.ins),f:'chgVs'}:null],
+    ['AVERAGE STAY',cy.stay,'nights',nBoth&&pyS.stay!=null?{v:pyS.stay,f:'0.0" nights last year"',plain:1}:null]];
+  tiles.forEach(([k,v,f,ch],i)=>{const c=i*3;
+    [0,1,2].forEach(j=>{put(4,c+j,j?null:k,S('tileK'));put(5,c+j,j?null:(nMon?v:null),S('tileV',{fmt:f}));});
+    const sub=!ch?`No ${P} data to compare`:ch.t?ch.t:null;
+    [0,1,2].forEach(j=>put(6,c+j,j?null:(sub!=null?sub:ch.v),S('tileS',sub==null?{fmt:ch.f}:null,sub==null&&!ch.plain?xSign(ch.v):null)));
+    merges.push(`${colName(c)}5:${colName(c+2)}5`,`${colName(c)}6:${colName(c+2)}6`,`${colName(c)}7:${colName(c+2)}7`);});
+  const R=(col,f=2,t=13)=>`Monthly!$${col}$${f}:$${col}$${t}`;
+  const mk=(title,pCol,cCol,k,fmt,max,from,to)=>({title,from,to,fmt,max,catRef:R('A'),cats:MONL.slice(),
+    series:[{name:String(P),nameRef:`Monthly!$${pCol}$1`,ref:R(pCol),color:XC.prev,vals:prev.map(s=>mval(k,s))},{name:String(Y),nameRef:`Monthly!$${cCol}$1`,ref:R(cCol),color:XC.cur,vals:cur.map(s=>mval(k,s))}]});
+  const charts=[mk('Booked nights per month','B','C','nights','#,##0',null,[0,8],[6,26]),mk('Occupancy % per month','E','F','occ','0%',1,[6,8],[12,26]),
+    mk('Check-ins per month','H','I','ins','#,##0',null,[0,27],[6,45]),mk('Average stay (nights per check-in)','K','L','stay','0.0',null,[6,27],[12,45])];
+  /* series names are just the years, so the chart legend reads "2025 / 2026" */
+  charts.forEach(c=>c.series.forEach(s=>{s.nameRef=null;}));
+  put(46,0,'A night counts as booked when the room is booked, has a check-in, or has a check-out + check-in that day. Changes compare only the months imported in both years; occupancy change is in percentage points.',S('note'));
+  put(47,0,'Average stay = booked nights ÷ check-ins (approximate for stays that cross month ends). The charts use the numbers on the Monthly sheet.',S('note'));
+  const dashRows=[];for(let r=0;r<48;r++)dashRows.push(dash[r]||[]);
+  /* ---- Rooms ---- */
   const keys=[];D.hids.forEach(hid=>sortRooms(DER[hid].rooms).forEach(r=>keys.push(hid+'|'+r)));
   const used=keys.filter(k=>cur.some(s=>s.rooms[k])||prev.some(s=>s.rooms[k]));
-  /* shaded cell: 5 levels of the year's colour by how full the room was */
-  const hcell=(x,col)=>x?{v:x.n,s:XS[col]+Math.min(4,Math.floor(x.n/x.k*5))}:null;
-  const rooms=[[H('Apartment'),H('Hotel'),H('Year'),...MON.map(m=>H(m)),H('Total nights'),H('Full'),H('Change (nights)'),H('Change')]];
+  const heat=(x,col,sep)=>{if(!x)return {v:null,s:S(sep?'sep':null)};const lv=[.1,.22,.34,.46,.58][Math.min(4,Math.floor(x.n/x.k*5))];
+    return {v:x.n,s:S({fill:xMix(col,lv),align:'center'},sep?'sep':null)};};
+  const rooms=[[{v:'Apartment',s:S('headL')},{v:'Hotel',s:S('headL')},{v:'Year',s:S('headL')},...MON.map(m=>({v:m,s:S('head')})),{v:'Total nights',s:S('head')},{v:'Full',s:S('head')},{v:'Change (nights)',s:S('head')},{v:'Change',s:S('head')}]];
   used.forEach(k=>{const j=k.indexOf('|'),hid=k.slice(0,j),r=k.slice(j+1);
     let tn=0,tk=0,pn=0,pk=0,cb=0,pb=0,nb=0;
     cur.forEach((s,i)=>{const x=s.rooms[k],y=prev[i].rooms[k];if(x){tn+=x.n;tk+=x.k;}if(y){pn+=y.n;pk+=y.k;}if(x&&y){cb+=x.n;pb+=y.n;nb++;}});
-    rooms.push([short(r),HN[hid],Y,...cur.map(s=>hcell(s.rooms[k],'cur')),{v:tk?tn:null,s:'int'},{v:tk?tn/tk:null,s:'pct'},{v:nb?cb-pb:null,s:'int'},{v:nb&&pb?(cb-pb)/pb:null,s:'chg'}]);
-    rooms.push([short(r),HN[hid],P,...prev.map(s=>hcell(s.rooms[k],'prev')),{v:pk?pn:null,s:'int'},{v:pk?pn/pk:null,s:'pct'}]);});
-  const py=sumStats(prev.filter(s=>s.has));
-  rooms.push([{v:'All rooms',s:'bold'},{v:hname,s:'bold'},{v:Y,s:'bold'},...cur.map(s=>({v:s.has?s.nights:null,s:'bint'})),{v:cy.known?cy.nights:null,s:'bint'},{v:cy.occ==null?null:cy.occ/100,s:'bpct'},{v:nBoth?cyS.nights-pyS.nights:null,s:'bint'},{v:nBoth&&pyS.nights?(cyS.nights-pyS.nights)/pyS.nights:null,s:'bchg'}]);
-  rooms.push([{v:'All rooms',s:'bold'},{v:hname,s:'bold'},{v:P,s:'bold'},...prev.map(s=>({v:s.has?s.nights:null,s:'bint'})),{v:py.known?py.nights:null,s:'bint'},{v:py.occ==null?null:py.occ/100,s:'bpct'}]);
-  rooms.push([],[{v:`Booked nights per apartment and month. Shading shows how full the room was (blue ${Y}, orange ${P}). Change compares only the months imported in both years.`,s:'note'}]);
+    const hs={font:{b:1,color:hid==='itzling'?XC.itz:XC.gro}},dn=nb?cb-pb:null,dp=nb&&pb?(cb-pb)/pb:null;
+    rooms.push([{v:short(r),s:S('bold')},{v:'● '+HN[hid],s:S(hs)},{v:Y,s:S({font:{b:1,color:XC.cur}})},...cur.map(s=>heat(s.rooms[k],XC.cur)),{v:tk?tn:null,s:S('int','bold')},{v:tk?tn/tk:null,s:S('pct')},{v:dn,s:S({fmt:'dchg',align:'right'},xSign(dn))},{v:dp,s:S({fmt:'chg',align:'right'},xSign(dp))}]);
+    rooms.push([{v:null,s:S('sep')},{v:null,s:S('sep')},{v:P,s:S({font:{b:1,color:'9A5A12'}},'sep')},...prev.map(s=>heat(s.rooms[k],XC.prev,true)),{v:pk?pn:null,s:S('int','sep')},{v:pk?pn/pk:null,s:S('pct','sep')},{v:null,s:S('sep')},{v:null,s:S('sep')}]);});
+  const py=sumStats(prev.filter(s=>s.has)),dn=nBoth?cyS.nights-pyS.nights:null,dp=nBoth&&pyS.nights?(cyS.nights-pyS.nights)/pyS.nights:null;
+  rooms.push([{v:'All rooms',s:S('tot','bold')},{v:hname,s:S('tot','bold')},{v:Y,s:S('tot',{font:{b:1,color:XC.cur}})},...cur.map(s=>({v:s.has?s.nights:null,s:S('int','tot','bold',{align:'center'})})),{v:cy.known?cy.nights:null,s:S('int','tot','bold')},{v:cy.occ==null?null:cy.occ/100,s:S('pct','tot','bold')},{v:dn,s:S({fmt:'dchg',align:'right'},'tot',xSign(dn))},{v:dp,s:S({fmt:'chg',align:'right'},'tot',xSign(dp))}]);
+  rooms.push([{v:null},{v:null},{v:P,s:S({font:{b:1,color:'9A5A12'}})},...prev.map(s=>({v:s.has?s.nights:null,s:S('int','bold',{align:'center'})})),{v:py.known?py.nights:null,s:S('int','bold')},{v:py.occ==null?null:py.occ/100,s:S('pct','bold')}]);
+  rooms.push([],[{v:`Booked nights per apartment and month. The darker the cell, the fuller the room was (blue ${Y}, orange ${P}). Change compares only the months imported in both years.`,s:S('note')}]);
   return [
-    {name:'Summary',cols:[26,20,20,12,26],rows:sum},
-    {name:'Monthly',cols:[24,...Array(12).fill(13),30],rows:mon,freeze:'B2'},
-    {name:'Rooms',cols:[16,10,7,...Array(12).fill(6),12,8,15,9],rows:rooms,freeze:'D2'}];}
+    {name:'Dashboard',tab:XC.ink,grid:false,active:true,landscape:true,cols:Array(12).fill(11.5),heights:{2:30,5:18,6:34,7:18},rows:dashRows,merges,charts},
+    {name:'Monthly',tab:XC.cur,landscape:true,cols:[26,...Array(12).fill(13),30],heights:{1:32},rows:mon,freeze:'B2'},
+    {name:'Rooms',tab:XC.prev,landscape:true,cols:[15,12,7,...Array(12).fill(6.5),12,8,15,10],heights:{1:20},rows:rooms,freeze:'D2'}];}
 function downloadExcel(){
   const sel=$('#anPdfHotel').value,Y=AN.year;
   if(!anCalc(sel,Y).nMon){toast(`No bookings imported for ${hotelName(sel)} in ${Y}`);return;}
