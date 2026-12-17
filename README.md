@@ -39,6 +39,8 @@ The **Analysis** tab (next to *Cleaning plan*) works from the imported bookings:
 
 **PDF report:** pick *Both hotels*, *Itzling* or *Grödig* next to **Download PDF**. The PDF (A4 landscape, 3 pages) has the headline numbers, four monthly charts, a month-by-month table and the booked days per room, for the chosen year against the year before. The board server makes the PDF, so it must be running.
 
+**Excel:** **Download Excel** (same hotel choice as the PDF) saves an .xlsx file with three sheets: *Summary* (the headline numbers, this year vs last year), *Monthly* (booked nights, occupancy, check-ins and average stay per month for both years, with the change) and *Rooms* (booked nights per apartment and month, both years, shaded). The numbers are real numbers, so you can sort, filter and calculate with them. Works without the server too.
+
 To compare with last year, import past months first (*More settings → Past months to import → Last 24 months*).
 
 ## Clear all data

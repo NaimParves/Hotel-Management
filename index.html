@@ -414,8 +414,9 @@ table{border-collapse:collapse;width:100%}
         <label>Year <select id="anYear"></select></label>
         <span class="an-note" id="anCmp"></span>
         <div class="row-btns" style="margin-left:auto">
-          <label>PDF report <select id="anPdfHotel"><option value="both">Both hotels</option><option value="itzling">Itzling</option><option value="groedig">Grödig</option></select></label>
+          <label>Report <select id="anPdfHotel"><option value="both">Both hotels</option><option value="itzling">Itzling</option><option value="groedig">Grödig</option></select></label>
           <button type="button" class="primary" id="anPdf">Download PDF</button>
+          <button type="button" class="primary" id="anXlsx">Download Excel</button>
         </div>
       </div>
     </div>
@@ -938,6 +939,123 @@ function renderAnalysis(){
   $('#anRoomH').textContent=`Booked days per room · ${Y} vs ${P}`;
   $('#anRoomTbl').innerHTML=roomTableHtml(D);}
 
+/* ---------- Excel download (.xlsx made in the browser, no library) ---------- */
+/* A sheet: {name, cols:[widths], rows:[[cell,...]], freeze:'A2'}; a cell: null, a value, or {v, s} with s a style name. */
+const XS={def:0,head:1,title:2,int:3,pct:4,dec:5,pts:6,chg:7,note:8,bint:9,bpct:10,bdec:11,bchg:12,bpts:13,cur:14,prev:19,bold:24};
+const XLSX_STYLES=(()=>{
+  const heat=(hex,a)=>{const c=[1,3,5].map(i=>parseInt(hex.substr(i,2),16)),m=c.map(v=>Math.round(255+(v-255)*a));return 'FF'+m.map(v=>v.toString(16).padStart(2,'0')).join('').toUpperCase();};
+  const lv=[.12,.24,.36,.48,.6];
+  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F4"/></patternFill></fill>',
+    ...lv.map(a=>`<fill><patternFill patternType="solid"><fgColor rgb="${heat('#2a78b5',a)}"/></patternFill></fill>`),
+    ...lv.map(a=>`<fill><patternFill patternType="solid"><fgColor rgb="${heat('#d0862a',a)}"/></patternFill></fill>`)];
+  /* xf: numFmt, font, fill, border */
+  const xf=(n,f,fi,b)=>`<xf numFmtId="${n}" fontId="${f}" fillId="${fi}" borderId="${b||0}"${n?' applyNumberFormat="1"':''}${f?' applyFont="1"':''}${fi?' applyFill="1"':''}${b?' applyBorder="1"':''}/>`;
+  const xfs=[xf(0,0,0),xf(0,1,2,1),xf(0,2,0),xf(3,0,0),xf(9,0,0),xf(164,0,0),xf(165,0,0),xf(166,0,0),xf(0,3,0),
+    xf(3,1,0,2),xf(9,1,0,2),xf(164,1,0,2),xf(166,1,0,2),xf(165,1,0,2),
+    ...[2,3,4,5,6].map(fi=>xf(3,0,fi)),...[7,8,9,10,11].map(fi=>xf(3,0,fi)),xf(0,1,0)];
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="3"><numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="+0&quot; pts&quot;;-0&quot; pts&quot;;0&quot; pts&quot;"/><numFmt numFmtId="166" formatCode="+0%;-0%;0%"/></numFmts>
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF5A6774"/><name val="Calibri"/></font></fonts>
+<fills count="${fills.length}">${fills.join('')}</fills>
+<borders count="3"><border/><border><bottom style="thin"><color rgb="FF5A6774"/></bottom></border><border><top style="medium"><color rgb="FF15202A"/></top></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;})();
+const xmlEsc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
+const colName=i=>{let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;};
+function sheetXml(sh){
+  const rows=sh.rows.map((row,ri)=>{
+    const cells=(row||[]).map((c,ci)=>{
+      if(c==null||c==='')return '';
+      const o=typeof c==='object'?c:{v:c},si=typeof o.s==='number'?o.s:o.s?XS[o.s]:0;
+      if(o.v==null||o.v===''||(typeof o.v==='number'&&!isFinite(o.v))){return si?`<c r="${colName(ci)}${ri+1}" s="${si}"/>`:'';}
+      const r=`${colName(ci)}${ri+1}`,s=si?` s="${si}"`:'';
+      return typeof o.v==='number'?`<c r="${r}"${s}><v>${o.v}</v></c>`:`<c r="${r}"${s} t="inlineStr"><is><t xml:space="preserve">${xmlEsc(o.v)}</t></is></c>`;}).join('');
+    return `<row r="${ri+1}">${cells}</row>`;}).join('');
+  const fr=sh.freeze?(()=>{const m=sh.freeze.match(/^([A-Z]+)(\d+)$/);const col=m[1].split('').reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1,row=+m[2]-1;
+    return `<sheetViews><sheetView workbookViewId="0"><pane${col?` xSplit="${col}"`:''}${row?` ySplit="${row}"`:''} topLeftCell="${sh.freeze}" activePane="${col&&row?'bottomRight':row?'bottomLeft':'topRight'}" state="frozen"/></sheetView></sheetViews>`;})():'<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+  const cols=sh.cols?`<cols>${sh.cols.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')}</cols>`:'';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${fr}<sheetFormatPr defaultRowHeight="15"/>${cols}<sheetData>${rows}</sheetData></worksheet>`;}
+/* Minimal ZIP (stored, no compression) */
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+function zipStore(files){
+  const enc=new TextEncoder(),parts=[],central=[];let off=0;
+  const d=new Date(),dt=((d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1))&0xFFFF,dd=(((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate())&0xFFFF;
+  files.forEach(([name,text])=>{
+    const nb=enc.encode(name),data=enc.encode(text),crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));
+    [[0,0x04034b50,4],[4,20,2],[6,0x0800,2],[8,0,2],[10,dt,2],[12,dd,2],[14,crc,4],[18,data.length,4],[22,data.length,4],[26,nb.length,2],[28,0,2]].forEach(([o,v,n])=>n===4?h.setUint32(o,v,true):h.setUint16(o,v,true));
+    const c=new DataView(new ArrayBuffer(46));
+    [[0,0x02014b50,4],[4,20,2],[6,20,2],[8,0x0800,2],[10,0,2],[12,dt,2],[14,dd,2],[16,crc,4],[20,data.length,4],[24,data.length,4],[28,nb.length,2],[30,0,2],[32,0,2],[34,0,2],[36,0,2],[38,0,4],[42,off,4]].forEach(([o,v,n])=>n===4?c.setUint32(o,v,true):c.setUint16(o,v,true));
+    parts.push(new Uint8Array(h.buffer),nb,data);central.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+data.length;});
+  const cs=central.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));
+  [[0,0x06054b50,4],[4,0,2],[6,0,2],[8,files.length,2],[10,files.length,2],[12,cs,4],[16,off,4],[20,0,2]].forEach(([o,v,n])=>n===4?e.setUint32(o,v,true):e.setUint16(o,v,true));
+  return new Blob([...parts,...central,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});}
+function xlsxBlob(sheets){
+  const ns='http://schemas.openxmlformats.org';
+  return zipStore([
+    ['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${ns}/package/2006/relationships"><Relationship Id="rId1" Type="${ns}/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<workbook xmlns="${ns}/spreadsheetml/2006/main" xmlns:r="${ns}/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xmlEsc(s.name.slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${ns}/package/2006/relationships">${sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="${ns}/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length+1}" Type="${ns}/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml',XLSX_STYLES],
+    ...sheets.map((s,i)=>[`xl/worksheets/sheet${i+1}.xml`,sheetXml(s)])]);}
+
+/* The analysis as a workbook: Summary, Monthly, Rooms (chosen year vs the year before). */
+function analysisSheets(sel,Y){
+  const D=anCalc(sel,Y),{P,cur,prev,cy,cyS,pyS,nMon,nBoth,hname}=D;
+  const now=new Date(),made=`${now.getDate()} ${MONL[now.getMonth()]} ${now.getFullYear()}, ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const pc=(c,p)=>c==null||p==null||!p?null:(c-p)/p, pt=(c,p)=>c==null||p==null?null:Math.round(c-p);
+  const fr=v=>v==null?null:v/100;
+  const H=t=>({v:t,s:'head'});
+  /* Summary */
+  const sum=[[{v:`Booking analysis · ${hname}`,s:'title'}],['Compared',`${Y} with ${P}`],['Made',made],['Months imported',`${nMon} in ${Y} · ${nBoth} in both years`],[],
+    [H('Measure'),H(`${P} (same months)`),H(`${Y} (same months)`),H('Change'),H(`${Y} (all imported months)`)],
+    ['Booked nights',{v:nBoth?pyS.nights:null,s:'int'},{v:nBoth?cyS.nights:null,s:'int'},{v:nBoth?pc(cyS.nights,pyS.nights):null,s:'chg'},{v:nMon?cy.nights:null,s:'int'}],
+    ['Occupancy',{v:nBoth?fr(pyS.occ):null,s:'pct'},{v:nBoth?fr(cyS.occ):null,s:'pct'},{v:nBoth?pt(cyS.occ,pyS.occ):null,s:'pts'},{v:nMon?fr(cy.occ):null,s:'pct'}],
+    ['Check-ins',{v:nBoth?pyS.ins:null,s:'int'},{v:nBoth?cyS.ins:null,s:'int'},{v:nBoth?pc(cyS.ins,pyS.ins):null,s:'chg'},{v:nMon?cy.ins:null,s:'int'}],
+    ['Average stay (nights)',{v:nBoth?pyS.stay:null,s:'dec'},{v:nBoth?cyS.stay:null,s:'dec'},{v:nBoth?pc(cyS.stay,pyS.stay):null,s:'chg'},{v:nMon?cy.stay:null,s:'dec'}],
+    [],[{v:'A night counts as booked when the room is booked, has a check-in, or has a check-out + check-in that day.',s:'note'}],
+    [{v:'"Same months" adds up only the months imported in both years, so the change compares like with like. Occupancy change is in percentage points.',s:'note'}],
+    [{v:'Average stay = booked nights ÷ check-ins (approximate for stays that cross month ends). From the imported Everest planning grids.',s:'note'}]];
+  /* Monthly */
+  const ks=[['nights','Booked nights','int'],['occ','Occupancy','pct'],['ins','Check-ins','int'],['stay','Avg. stay','dec']];
+  const mval=(k,s)=>{const v=METRIC[k].val(s);return v==null?null:k==='occ'?v/100:v;};
+  const mrow=(label,c,p,bold,note)=>[bold?{v:label,s:'bold'}:label,...ks.flatMap(([k,,f])=>{const cv=c?mval(k,c):null,pv=p?mval(k,p):null;const b=bold?'b':'';
+    return [{v:pv,s:b+f},{v:cv,s:b+f},k==='occ'?{v:cv==null||pv==null?null:Math.round((cv-pv)*100),s:b+'pts'}:{v:pc(cv,pv),s:b+'chg'}];}),note?{v:note,s:'note'}:null];
+  const mon=[[H('Month'),...ks.flatMap(([,l])=>[H(`${l} ${P}`),H(`${l} ${Y}`),H(l==='Occupancy'?'Change (pts)':'Change')]),H('Note')],
+    ...MON.map((_,i)=>mrow(MONL[i],cur[i],prev[i],false,(cur[i].partial||prev[i].partial)?'Only part of the month imported':'')),
+    mrow(`Months in both years (${nBoth})`,cyS.known?{...cyS,has:true}:null,pyS.known?{...pyS,has:true}:null,true,'')];
+  /* Rooms */
+  const keys=[];D.hids.forEach(hid=>sortRooms(DER[hid].rooms).forEach(r=>keys.push(hid+'|'+r)));
+  const used=keys.filter(k=>cur.some(s=>s.rooms[k])||prev.some(s=>s.rooms[k]));
+  /* shaded cell: 5 levels of the year's colour by how full the room was */
+  const hcell=(x,col)=>x?{v:x.n,s:XS[col]+Math.min(4,Math.floor(x.n/x.k*5))}:null;
+  const rooms=[[H('Apartment'),H('Hotel'),H('Year'),...MON.map(m=>H(m)),H('Total nights'),H('Full'),H('Change (nights)'),H('Change')]];
+  used.forEach(k=>{const j=k.indexOf('|'),hid=k.slice(0,j),r=k.slice(j+1);
+    let tn=0,tk=0,pn=0,pk=0,cb=0,pb=0,nb=0;
+    cur.forEach((s,i)=>{const x=s.rooms[k],y=prev[i].rooms[k];if(x){tn+=x.n;tk+=x.k;}if(y){pn+=y.n;pk+=y.k;}if(x&&y){cb+=x.n;pb+=y.n;nb++;}});
+    rooms.push([short(r),HN[hid],Y,...cur.map(s=>hcell(s.rooms[k],'cur')),{v:tk?tn:null,s:'int'},{v:tk?tn/tk:null,s:'pct'},{v:nb?cb-pb:null,s:'int'},{v:nb&&pb?(cb-pb)/pb:null,s:'chg'}]);
+    rooms.push([short(r),HN[hid],P,...prev.map(s=>hcell(s.rooms[k],'prev')),{v:pk?pn:null,s:'int'},{v:pk?pn/pk:null,s:'pct'}]);});
+  const py=sumStats(prev.filter(s=>s.has));
+  rooms.push([{v:'All rooms',s:'bold'},{v:hname,s:'bold'},{v:Y,s:'bold'},...cur.map(s=>({v:s.has?s.nights:null,s:'bint'})),{v:cy.known?cy.nights:null,s:'bint'},{v:cy.occ==null?null:cy.occ/100,s:'bpct'},{v:nBoth?cyS.nights-pyS.nights:null,s:'bint'},{v:nBoth&&pyS.nights?(cyS.nights-pyS.nights)/pyS.nights:null,s:'bchg'}]);
+  rooms.push([{v:'All rooms',s:'bold'},{v:hname,s:'bold'},{v:P,s:'bold'},...prev.map(s=>({v:s.has?s.nights:null,s:'bint'})),{v:py.known?py.nights:null,s:'bint'},{v:py.occ==null?null:py.occ/100,s:'bpct'}]);
+  rooms.push([],[{v:`Booked nights per apartment and month. Shading shows how full the room was (blue ${Y}, orange ${P}). Change compares only the months imported in both years.`,s:'note'}]);
+  return [
+    {name:'Summary',cols:[26,20,20,12,26],rows:sum},
+    {name:'Monthly',cols:[24,...Array(12).fill(13),30],rows:mon,freeze:'B2'},
+    {name:'Rooms',cols:[16,10,7,...Array(12).fill(6),12,8,15,9],rows:rooms,freeze:'D2'}];}
+function downloadExcel(){
+  const sel=$('#anPdfHotel').value,Y=AN.year;
+  if(!anCalc(sel,Y).nMon){toast(`No bookings imported for ${hotelName(sel)} in ${Y}`);return;}
+  const name=`Booking analysis ${hotelName(sel).replace('ö','oe')} ${Y}.xlsx`;
+  const url=URL.createObjectURL(xlsxBlob(analysisSheets(sel,Y)));
+  const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);toast('Excel downloaded: '+name);}
+
 /* ---------- PDF report ---------- */
 const REPORT_CSS=`
 :root{--ink:#15202a;--muted:#5a6774;--line:#d4dbe2;--sunk:#eef1f4;--itz:#1f5fbf;--gro:#7c3fc8;--in:#12784a;--out:#c0362c;--cur:#2a78b5;--prev:#d0862a}
@@ -1015,6 +1133,7 @@ $('#tab-an').addEventListener('click',()=>setTab('an'));
 document.querySelectorAll('[data-anh]').forEach(b=>b.addEventListener('click',()=>{AN.hotel=b.dataset.anh;$('#anPdfHotel').value=AN.hotel;anSave();renderAnalysis();}));
 $('#anPdfHotel').value=AN.hotel;
 $('#anPdf').addEventListener('click',()=>downloadPdf());
+$('#anXlsx').addEventListener('click',()=>downloadExcel());
 document.querySelectorAll('[data-anm]').forEach(b=>b.addEventListener('click',()=>{AN.metric=b.dataset.anm;anSave();renderAnalysis();}));
 $('#anYear').addEventListener('change',e=>{AN.year=+e.target.value;renderAnalysis();});
 
