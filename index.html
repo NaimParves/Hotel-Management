@@ -12,6 +12,7 @@
   --itz:#1f5fbf; --itz-soft:#dde8fa; --gro:#7c3fc8; --gro-soft:#ece2fa; --frei:#6b7782; --frei-soft:#e6eaee;
   --in:#12784a; --in-soft:#dcf3e7; --out:#c0362c; --out-soft:#fbe3e0; --both:#a16207; --both-soft:#fbefd6;
   --busy:#e5393f; --free:#86dd8a; --unk:#b9c2cb; --warn:#c0362c;
+  --cur:#2a78b5; --prev:#d0862a;
   --f-display:"Archivo","Arial Narrow",Arial,sans-serif;
   --f-body:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -21,13 +22,13 @@
   --accent:#e4ebf1; --accent-ink:#0e141a;
   --itz:#7fb0ff; --itz-soft:#17294a; --gro:#c19bff; --gro-soft:#2b1f45; --frei:#9aa6b1; --frei-soft:#222c36;
   --in:#45d095; --in-soft:#143327; --out:#ff7d70; --out-soft:#3d1c19; --both:#f0b54a; --both-soft:#3a2c12;
-  --busy:#d23c42; --free:#3c9d5a; --unk:#4a5663; --warn:#ff7d70; color-scheme:dark;}}
+  --busy:#d23c42; --free:#3c9d5a; --unk:#4a5663; --warn:#ff7d70; --cur:#4f9fdc; --prev:#c98a32; color-scheme:dark;}}
 :root[data-theme="dark"]{
   --bg:#0e141a; --surface:#151d25; --sunk:#1b252f; --ink:#e4ebf1; --muted:#93a1ad; --line:#26323d;
   --accent:#e4ebf1; --accent-ink:#0e141a;
   --itz:#7fb0ff; --itz-soft:#17294a; --gro:#c19bff; --gro-soft:#2b1f45; --frei:#9aa6b1; --frei-soft:#222c36;
   --in:#45d095; --in-soft:#143327; --out:#ff7d70; --out-soft:#3d1c19; --both:#f0b54a; --both-soft:#3a2c12;
-  --busy:#d23c42; --free:#3c9d5a; --unk:#4a5663; --warn:#ff7d70; color-scheme:dark;}
+  --busy:#d23c42; --free:#3c9d5a; --unk:#4a5663; --warn:#ff7d70; --cur:#4f9fdc; --prev:#c98a32; color-scheme:dark;}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
 .wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px;display:grid;gap:20px}
@@ -56,6 +57,50 @@ button.gro{background:var(--gro);color:#fff;border-color:var(--gro)}
 @media (prefers-color-scheme: light){:root:not([data-theme="dark"]) button.itz,:root:not([data-theme="dark"]) button.gro{color:#fff}}
 button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--itz);outline-offset:2px}
 .row-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+
+/* tabs + analysis */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:10px 16px;color:var(--muted)}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:7px 12px;font-size:13.5px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.an-filters{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+.an-filters label{display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--muted)}
+.an-filters select{font:600 14px var(--f-body);border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);padding:7px 10px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--surface)}
+.tile .k{font-size:12.5px;color:var(--muted);font-weight:600}
+.tile .v{font:800 28px/1.15 var(--f-display);margin-top:4px;font-variant-numeric:tabular-nums}
+.tile .s{font-size:12.5px;color:var(--muted);margin-top:2px}
+.tile .up{color:var(--in);font-weight:700}.tile .dn{color:var(--out);font-weight:700}
+.chartwrap{position:relative}
+.chartwrap svg{display:block;width:100%;height:auto;overflow:visible}
+.chartwrap .ax{font:12px var(--f-body);fill:var(--muted)}
+.chartwrap .grid{stroke:var(--line);stroke-width:1}
+.chartwrap .hit{fill:transparent;cursor:default}
+.chartwrap .hit:hover,.chartwrap .hit.on{fill:var(--sunk);fill-opacity:.6}
+.ylegend{display:flex;gap:16px;font-size:13px;color:var(--ink);align-items:center;flex-wrap:wrap}
+.ylegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.12);white-space:nowrap;z-index:5}
+.tip b{display:block;margin-bottom:3px}
+.tip .r{display:flex;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
+.tip .r i{width:10px;height:10px;border-radius:2px;display:inline-block}
+table.an{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+table.an th,table.an td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right;white-space:nowrap}
+table.an th:first-child,table.an td:first-child{text-align:left;position:sticky;left:0;background:var(--surface)}
+table.an thead th{font-weight:600;color:var(--muted);font-size:12px}
+table.an tfoot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+table.an td.h{position:relative}
+table.an td .na{color:var(--muted)}
+table.an tbody tr.cy td{border-bottom-color:transparent}
+table.an tbody tr.cy td[rowspan]{border-bottom-color:var(--line)}
+table.an td.yr{text-align:left;color:var(--muted);font-size:12px}
+table.an td.yr i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+table.an tfoot tr+tr td{border-top:0}
+table.an tbody tr.py td{border-bottom:1px solid var(--line)}
+.an-note{font-size:13px;color:var(--muted)}
 
 /* import */
 .imp{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:18px}
@@ -270,11 +315,25 @@ table{border-collapse:collapse;width:100%}
               <option value="1">1 month (this month)</option>
               <option value="2">2 months (this month + next month)</option>
             </select></label>
+          <label class="fld" style="max-width:320px">Past months to import (for the analysis)
+            <select id="au-back" style="font:400 14px var(--f-body);border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);padding:8px 10px">
+              <option value="0">None</option>
+              <option value="3">Last 3 months</option>
+              <option value="6">Last 6 months</option>
+              <option value="12">Last 12 months</option>
+              <option value="24">Last 24 months (this year + all of last year)</option>
+            </select></label>
+          <p class="muted" style="font-size:13px">Past months are read once and kept, so after the first long import you can set this back to None. Each extra month adds a few seconds per hotel.</p>
         </div>
       </details>
       <p class="muted" style="font-size:13px" id="au-note">Fill in one hotel or both. Each login opens that hotel's Everest planning page and reads it automatically. Logins are only sent to the board server running on this computer.</p>
     </form>
   </section>
+
+  <nav class="tabs" role="tablist" aria-label="Board sections">
+    <button type="button" role="tab" id="tab-plan" aria-controls="view-plan" aria-selected="true">Cleaning plan</button>
+    <button type="button" role="tab" id="tab-an" aria-controls="view-an" aria-selected="false">Analysis</button>
+  </nav>
 
   <!-- PLAN -->
   <section id="view-plan" role="tabpanel" aria-labelledby="tab-plan" class="stack">
@@ -338,6 +397,45 @@ table{border-collapse:collapse;width:100%}
       </div>
       <p class="muted" style="font-size:13.5px;margin-bottom:12px">Click a person's day to switch it: Itzling (I) → Grödig (G) → both hotels (IG) → Frei (F) → empty. If someone starts later, pick the time under that day (e.g. "from 12:00"). Click a name to rename.</p>
       <div class="scroll"><table class="mon" id="monTbl"></table></div>
+    </div>
+  </section>
+
+
+  <!-- ANALYSIS -->
+  <section id="view-an" role="tabpanel" aria-labelledby="tab-an" class="stack" hidden>
+    <div class="panel">
+      <div class="panel-head">
+        <div><h2>Booking analysis</h2><p class="muted" style="font-size:13.5px">Worked out from the imported Everest grids. A night counts as booked when the room is booked, has a check-in, or has a check-out + check-in that day. Months that were never imported show as empty, not as zero.</p></div>
+      </div>
+      <div class="an-filters">
+        <div class="seg" role="group" aria-label="Hotel" id="anHotel">
+          <button type="button" data-anh="both">Both hotels</button><button type="button" data-anh="itzling">Itzling</button><button type="button" data-anh="groedig">Grödig</button>
+        </div>
+        <label>Year <select id="anYear"></select></label>
+        <span class="an-note" id="anCmp"></span>
+        <div class="row-btns" style="margin-left:auto">
+          <label>PDF report <select id="anPdfHotel"><option value="both">Both hotels</option><option value="itzling">Itzling</option><option value="groedig">Grödig</option></select></label>
+          <button type="button" class="primary" id="anPdf">Download PDF</button>
+        </div>
+      </div>
+    </div>
+    <div class="tiles" id="anTiles"></div>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 id="anChartH">Booked nights per month</h2>
+        <div class="seg" role="group" aria-label="Measure" id="anMetric">
+          <button type="button" data-anm="nights">Booked nights</button><button type="button" data-anm="occ">Occupancy %</button><button type="button" data-anm="ins">Check-ins</button><button type="button" data-anm="stay">Avg. stay</button>
+        </div>
+      </div>
+      <div class="ylegend" id="anLegend" style="margin-bottom:8px"></div>
+      <div class="chartwrap" id="anChart"></div>
+      <details style="margin-top:12px"><summary class="an-note" style="cursor:pointer">Show as table</summary>
+        <div class="scroll" style="margin-top:8px"><table class="an" id="anMonthTbl"></table></div></details>
+      <p class="an-note" id="anChartNote" style="margin-top:8px"></p>
+    </div>
+    <div class="panel">
+      <div class="panel-head"><div><h2 id="anRoomH">Booked days per room</h2><p class="muted" style="font-size:13.5px">Booked nights for each apartment in each month, this year above last year. The darker the cell, the fuller the room was that month. <b>Change</b> compares booked nights on the months imported in both years. Hover a cell for details.</p></div></div>
+      <div class="scroll"><table class="an" id="anRoomTbl"></table></div>
     </div>
   </section>
 
@@ -563,7 +661,7 @@ function isEditing(){const a=document.activeElement;return !!(a&&(a.isContentEdi
 function render(){
   if(isEditing()){ST.renderPending=true;return;}
   derive();
-  renderStatus();renderWeek();renderMonth();}
+  renderStatus();renderWeek();renderMonth();renderAnalysis();}
 function renderStatus(){
   const ex=HOTELS.filter(h=>DER[h.id].example).map(h=>h.name);
   const where=store.kind==='db'?'Saved for everyone with access to this page':store.kind==='local'?'Saved in this browser only':'Loading…';
@@ -707,6 +805,219 @@ function csvMonth(){
     L.push([d,wdOf(d),dayInfo('itzling',d).nOut,dayInfo('groedig',d).nOut,...a.map((v,p)=>(ALABEL[v]||'')+fromTxt(d,p))].map(csvCell).join(','));}
   return L.join('\n');}
 
+/* ---------- analysis ---------- */
+const AN={hotel:'both',year:null,metric:'nights'};
+try{const v=JSON.parse(localStorage.getItem('hotels-board-an')||'{}');if(['both','itzling','groedig'].includes(v.hotel))AN.hotel=v.hotel;if(['nights','occ','ins','stay'].includes(v.metric))AN.metric=v.metric;}catch(e){}
+const anSave=()=>{try{localStorage.setItem('hotels-board-an',JSON.stringify({hotel:AN.hotel,metric:AN.metric}));}catch(e){}};
+const OCC={O:1,I:1,B:1};
+const hidsOf=sel=>sel==='both'?HOTELS.map(h=>h.id):[sel];
+const hotelName=sel=>sel==='both'?'Both hotels':HN[sel];
+/* Stats for one month (ym = 'YYYY-MM') over the given hotels. Only days that were imported count. */
+function monthStats(ym,hids){
+  const [y,m]=ym.split('-').map(Number),n=daysIn(y,m-1);
+  const s={ym,nights:0,known:0,ins:0,full:0,rooms:{}};
+  hids.forEach(hid=>{const H=DER[hid];H.rooms.forEach(r=>{const c=H.codes[r]||{};let rn=0,rk=0;
+    for(let d=1;d<=n;d++){const k=c[iso(y,m-1,d)];if(!k||k==='U')continue;rk++;if(OCC[k])rn++;if(k==='I'||k==='B')s.ins++;}
+    if(rk){s.full+=n;s.known+=rk;s.nights+=rn;s.rooms[hid+'|'+r]={n:rn,k:rk,d:n};}});});
+  s.has=s.known>0;s.partial=s.has&&s.known<s.full;
+  s.occ=s.known?s.nights/s.known*100:null;s.stay=s.ins?s.nights/s.ins:null;
+  return s;}
+const METRIC={
+  nights:{label:'Booked nights',val:s=>s.has?s.nights:null,fmt:v=>Math.round(v).toLocaleString('en')},
+  occ:{label:'Occupancy %',val:s=>s.has?s.occ:null,fmt:v=>Math.round(v)+'%'},
+  ins:{label:'Check-ins',val:s=>s.has?s.ins:null,fmt:v=>Math.round(v).toLocaleString('en')},
+  stay:{label:'Average stay (nights per check-in)',val:s=>s.has&&s.ins?s.stay:null,fmt:v=>v.toFixed(1)}};
+function anYears(sel){const ys=new Set();Object.values(ST.bookings).forEach(d=>{if(d&&d.month&&(sel==='both'||d.hotel===sel))ys.add(+d.month.slice(0,4));});return [...ys].sort((a,b)=>b-a);}
+function niceMax(v){if(!(v>0))return 1;const e=Math.pow(10,Math.floor(Math.log10(v)));const f=v/e;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*e;}
+function sumStats(list){const t={nights:0,known:0,ins:0};list.forEach(s=>{t.nights+=s.nights;t.known+=s.known;t.ins+=s.ins;});t.occ=t.known?t.nights/t.known*100:null;t.stay=t.ins?t.nights/t.ins:null;return t;}
+function delta(a,b,pts){if(a==null||b==null||!b&&!pts)return '';const d=pts?a-b:(a-b)/b*100;if(!isFinite(d))return '';const r=Math.round(d);
+  return `<span class="${r>0?'up':r<0?'dn':''}">${r>0?'▲ +':r<0?'▼ ':'± '}${r}${pts?' pts':'%'}</span> vs last year`;}
+function chg(c,p,pts){if(c==null||p==null)return '<span class="na">–</span>';if(pts){const d=Math.round(c-p);return (d>0?'+':'')+d+' pts';}return p?((c>=p?'+':'')+Math.round((c-p)/p*100)+'%'):'–';}
+/* Everything the analysis shows, for one hotel choice and one year (compared with the year before). */
+function anCalc(sel,Y){
+  const hids=hidsOf(sel),P=Y-1;
+  const cur=MON.map((_,i)=>monthStats(`${Y}-${pad(i+1)}`,hids)),prev=MON.map((_,i)=>monthStats(`${P}-${pad(i+1)}`,hids));
+  const both=cur.map((s,i)=>s.has&&prev[i].has);
+  return {sel,hids,Y,P,cur,prev,both,hname:hotelName(sel),multi:sel==='both',
+    cy:sumStats(cur.filter(s=>s.has)),py:sumStats(prev.filter(s=>s.has)),
+    cyS:sumStats(cur.filter((s,i)=>both[i])),pyS:sumStats(prev.filter((s,i)=>both[i])),
+    nMon:cur.filter(s=>s.has).length,nBoth:both.filter(Boolean).length};}
+function tilesHtml(D){
+  const {Y,P,cy,cyS,pyS,nMon,nBoth,hname}=D;
+  const cmpNote=nBoth?`Compared on the ${nBoth} month${nBoth>1?'s':''} imported in both years`:`No ${P} data imported to compare with`;
+  const tile=(k,v,sub)=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${sub}</div></div>`;
+  const fx=(v,f)=>v==null?'–':f(v);
+  if(!nMon)return `<div class="tile" style="grid-column:1/-1"><div class="k">No bookings imported for ${hname} in ${Y}</div><div class="s">Import from Everest above. To compare with last year, choose <b>Past months to import</b> under <b>More settings</b>.</div></div>`;
+  return tile(`Booked nights · ${Y}`,fx(cy.nights,METRIC.nights.fmt),nBoth?delta(cyS.nights,pyS.nights):cmpNote)+
+    tile('Occupancy',fx(cy.occ,METRIC.occ.fmt),nBoth?delta(cyS.occ,pyS.occ,true):`of ${cy.known.toLocaleString('en')} room-nights imported`)+
+    tile('Check-ins',fx(cy.ins,METRIC.ins.fmt),nBoth?delta(cyS.ins,pyS.ins):cmpNote)+
+    tile('Average stay',cy.stay==null?'–':cy.stay.toFixed(1)+' nights',nBoth&&cyS.stay!=null&&pyS.stay!=null?`${pyS.stay.toFixed(1)} nights last year`:`${nMon} month${nMon>1?'s':''} imported in ${Y}`);}
+/* Grouped bar chart, last year next to this year. hits=true adds hover areas (screen only). */
+function chartSvg(D,mk,hits,H){
+  const M=METRIC[mk],cv=D.cur.map(M.val),pv=D.prev.map(M.val);
+  const all=[...cv,...pv].filter(v=>v!=null);
+  H=H||300;const W=1000,L=48,R=8,T=12,B=30,pw=W-L-R,ph=H-T-B,gw=pw/12,bw=Math.min(28,(gw-16)/2);
+  const ymax=mk==='occ'?100:niceMax(Math.max(1,...all)*1.05);
+  const yy=v=>T+ph-(v/ymax)*ph;
+  let g='';
+  for(let i=0;i<=4;i++){const v=ymax*i/4,y=yy(v);g+=`<line class="grid" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"${i?'':' style="stroke:var(--muted)"'}/><text class="ax" x="${L-8}" y="${y+4}" text-anchor="end">${M.fmt(v)}</text>`;}
+  const bar=(x,v,col)=>{if(v==null)return '';const y=yy(v),h=T+ph-y;if(h<=0)return '';const r=Math.min(4,h,bw/2);
+    return `<path d="M${x},${T+ph}V${y+r}Q${x},${y} ${x+r},${y}H${x+bw-r}Q${x+bw},${y} ${x+bw},${y+r}V${T+ph}Z" fill="var(${col})"/>`;};
+  let bars='',labels='',hit='';
+  MON.forEach((mn,i)=>{const gx=L+i*gw,cx=gx+gw/2;
+    bars+=bar(cx-bw-1,pv[i],'--prev')+bar(cx+1,cv[i],'--cur');
+    const part=(D.cur[i].partial||D.prev[i].partial)?'*':'';
+    labels+=`<text class="ax" x="${cx}" y="${H-8}" text-anchor="middle">${mn}${part}</text>`;
+    if(hits)hit+=`<rect class="hit" data-ai="${i}" x="${gx}" y="${T}" width="${gw}" height="${ph}"/>`;});
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(M.label)} per month, ${D.P} and ${D.Y}">${g}<g>${hit}</g>${bars}${labels}</svg>`;}
+const legendHtml=D=>`<span><i style="background:var(--prev)"></i>${D.P}</span><span><i style="background:var(--cur)"></i>${D.Y}</span>`;
+function partNote(D,mk){const anyPart=D.cur.some(s=>s.partial)||D.prev.some(s=>s.partial);
+  return (anyPart?'* Only part of this month was imported, so the numbers cover just those days. ':'')+(mk==='stay'?'Average stay = booked nights ÷ check-ins in that month (approximate for stays that cross month ends).':'');}
+function monthTableHtml(D,mk){const M=METRIC[mk],cv=D.cur.map(M.val),pv=D.prev.map(M.val),na='<span class="na">–</span>';
+  return `<thead><tr><th>Month</th><th>${D.P}</th><th>${D.Y}</th><th>Change</th></tr></thead><tbody>${MON.map((mn,i)=>`<tr><td>${MONL[i]}</td><td>${pv[i]==null?na:M.fmt(pv[i])}</td><td>${cv[i]==null?na:M.fmt(cv[i])}</td><td>${chg(cv[i],pv[i],mk==='occ')}</td></tr>`).join('')}</tbody>`;}
+/* All four measures by month, both years side by side (used in the PDF). */
+function summaryTableHtml(D){const na='<span class="na">–</span>',ks=['nights','occ','ins','stay'];
+  const head=`<tr><th rowspan="2" style="vertical-align:bottom">Month</th>${ks.map(k=>`<th colspan="3" style="text-align:center">${k==='stay'?'Avg. stay (nights)':METRIC[k].label}</th>`).join('')}</tr><tr>${ks.map(()=>`<th>${D.P}</th><th>${D.Y}</th><th>Change</th>`).join('')}</tr>`;
+  const row=(lbl,c,p)=>`<tr><td>${lbl}</td>${ks.map(k=>{const M=METRIC[k],cv=c?M.val(c):null,pv=p?M.val(p):null;return `<td>${pv==null?na:M.fmt(pv)}</td><td><b>${cv==null?na:M.fmt(cv)}</b></td><td>${chg(cv,pv,k==='occ')}</td>`;}).join('')}</tr>`;
+  const body=MON.map((_,i)=>row(MONL[i]+(D.cur[i].partial||D.prev[i].partial?'*':''),D.cur[i],D.prev[i])).join('');
+  const t=s=>s.known?{...s,has:true}:null;
+  return `<thead>${head}</thead><tbody>${body}</tbody><tfoot>${row(`Months in both years (${D.nBoth})`,t(D.cyS),t(D.pyS))}</tfoot>`;}
+/* Booked days per room: each apartment gets a row for this year and a row for last year. */
+function roomTableHtml(D){
+  const {Y,P,cur,prev,multi}=D;
+  const keys=[];D.hids.forEach(hid=>sortRooms(DER[hid].rooms).forEach(r=>keys.push(hid+'|'+r)));
+  const rowsWith=keys.filter(k=>cur.some(s=>s.rooms[k])||prev.some(s=>s.rooms[k]));
+  if(!rowsWith.length)return `<tbody><tr><td class="an-note" style="text-align:left">No room data for ${D.hname} in ${Y} or ${P}.</td></tr></tbody>`;
+  const cell=(x,title,col)=>{if(!x)return '<td><span class="na">–</span></td>';const o=x.n/x.k,a=Math.round(o*70);
+    return `<td style="background:color-mix(in srgb,var(${col}) ${a}%,transparent);${col==='--cur'&&a>50?'color:#fff;':''}" title="${esc(title)}: ${x.n} of ${x.k} nights booked (${Math.round(o*100)}%)${x.k<x.d?' – part of month imported':''}">${x.n}</td>`;};
+  /* change = nights this year vs last year, counted only on months imported in both years */
+  const change=(cn,pn,note)=>{if(pn==null)return '<span class="na">–</span>';const d=cn-pn,pc=pn?Math.round(d/pn*100):null;
+    return `<span style="font-weight:700;color:var(${d>0?'--in':d<0?'--out':'--muted'})" title="${esc(note)}">${d>0?'▲ +':d<0?'▼ ':'± '}${d}</span>${pc!=null?`<br><span class="muted" style="font-size:.85em">${pc>0?'+':''}${pc}%</span>`:''}`;};
+  const yrLbl=(y,col)=>`<td class="yr"><i style="background:var(${col})"></i>${y}</td>`;
+  let body='';
+  rowsWith.forEach(k=>{const j=k.indexOf('|'),hid=k.slice(0,j),r=k.slice(j+1);
+    const nm=`${multi?HN[hid]+' ':''}${short(r)}`;
+    let tn=0,tk=0,pn=0,pk=0,cb=0,pb=0,nb=0;
+    const ctd=cur.map((s,i)=>{const x=s.rooms[k];if(x){tn+=x.n;tk+=x.k;}const y=prev[i].rooms[k];if(x&&y){cb+=x.n;pb+=y.n;nb++;}return cell(x,`${nm} · ${MONL[i]} ${Y}`,'--cur');}).join('');
+    const ptd=prev.map((s,i)=>{const x=s.rooms[k];if(x){pn+=x.n;pk+=x.k;}return cell(x,`${nm} · ${MONL[i]} ${P}`,'--prev');}).join('');
+    const ch=change(cb,nb?pb:null,`${Y} vs ${P} on the ${nb} month${nb===1?'':'s'} imported in both years: ${cb} vs ${pb} nights`);
+    body+=`<tr class="cy"><td rowspan="2" style="vertical-align:top">${multi?`<span class="dot ${HOTELS.find(h=>h.id===hid).cls}"></span> `:''}${esc(short(r))}</td>${yrLbl(Y,'--cur')}${ctd}<td><b>${tk?tn:'–'}</b></td><td>${tk?Math.round(tn/tk*100)+'%':'–'}</td><td rowspan="2" style="vertical-align:middle">${ch}</td></tr>`+
+      `<tr class="py">${yrLbl(P,'--prev')}${ptd}<td>${pk?pn:'–'}</td><td>${pk?Math.round(pn/pk*100)+'%':'–'}</td></tr>`;});
+  const {cy,py,cyS,pyS,nBoth}=D;
+  const fc=cur.map(s=>`<td>${s.has?s.nights:'–'}</td>`).join(''),fp=prev.map(s=>`<td>${s.has?s.nights:'–'}</td>`).join('');
+  return `<thead><tr><th>Apartment</th><th style="text-align:left">Year</th>${MON.map(m=>`<th>${m}</th>`).join('')}<th>Total</th><th>Full</th><th>Change</th></tr></thead><tbody>${body}</tbody>`+
+    `<tfoot><tr><td rowspan="2" style="vertical-align:top">All rooms</td>${yrLbl(Y,'--cur')}${fc}<td>${cy.known?cy.nights:'–'}</td><td>${cy.occ==null?'–':Math.round(cy.occ)+'%'}</td><td rowspan="2" style="vertical-align:middle">${change(cyS.nights,nBoth?pyS.nights:null,`${Y} vs ${P} on the ${nBoth} months imported in both years`)}</td></tr>`+
+    `<tr>${yrLbl(P,'--prev')}${fp}<td>${py.known?py.nights:'–'}</td><td>${py.occ==null?'–':Math.round(py.occ)+'%'}</td></tr></tfoot>`;}
+function renderAnalysis(){
+  if(ST.tab!=='an'||!DER)return;
+  document.querySelectorAll('[data-anh]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.anh===AN.hotel)));
+  document.querySelectorAll('[data-anm]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.anm===AN.metric)));
+  const years=anYears(AN.hotel);const thisY=+todayIso.slice(0,4);
+  if(!years.includes(thisY))years.unshift(thisY);years.sort((a,b)=>b-a);
+  if(!AN.year||!years.includes(AN.year))AN.year=years.includes(thisY)?thisY:years[0];
+  $('#anYear').innerHTML=years.map(y=>`<option value="${y}"${y===AN.year?' selected':''}>${y}</option>`).join('');
+  const D=anCalc(AN.hotel,AN.year),{Y,P,cur,prev}=D;
+  $('#anCmp').textContent=`${D.hname} · ${Y} compared with ${P}`;
+  $('#anTiles').innerHTML=tilesHtml(D);
+  const M=METRIC[AN.metric],cv=cur.map(M.val),pv=prev.map(M.val);
+  $('#anChartH').textContent=`${M.label} per month`;
+  $('#anLegend').innerHTML=legendHtml(D);
+  $('#anChart').innerHTML=chartSvg(D,AN.metric,true)+'<div class="tip" hidden></div>';
+  const tipEl=$('#anChart .tip');
+  const line=(s,v,col,yr)=>`<div class="r"><i style="background:var(${col})"></i>${yr}: <b style="display:inline;margin:0">${v==null?'no data':M.fmt(v)}</b>${s.partial?' <span class="muted">(part of month)</span>':''}${s.has&&AN.metric!=='occ'?` <span class="muted">· ${Math.round(s.occ)}% full</span>`:''}</div>`;
+  $('#anChart').querySelectorAll('.hit').forEach(h=>{
+    h.addEventListener('mouseenter',()=>{const i=+h.dataset.ai;h.classList.add('on');
+      tipEl.innerHTML=`<b>${MONL[i]}</b>${line(prev[i],pv[i],'--prev',P)}${line(cur[i],cv[i],'--cur',Y)}${cv[i]!=null&&pv[i]!=null?`<div class="muted" style="margin-top:3px">${delta(cv[i],pv[i],AN.metric==='occ').replace(' vs last year','')}</div>`:''}`;
+      tipEl.hidden=false;
+      const box=$('#anChart').getBoundingClientRect(),hb=h.getBoundingClientRect();
+      let x=hb.left-box.left+hb.width/2-tipEl.offsetWidth/2;x=Math.max(0,Math.min(box.width-tipEl.offsetWidth,x));
+      tipEl.style.left=x+'px';tipEl.style.top='0px';});
+    h.addEventListener('mouseleave',()=>{h.classList.remove('on');tipEl.hidden=true;});});
+  $('#anChartNote').textContent=partNote(D,AN.metric);
+  $('#anMonthTbl').innerHTML=monthTableHtml(D,AN.metric);
+  $('#anRoomH').textContent=`Booked days per room · ${Y} vs ${P}`;
+  $('#anRoomTbl').innerHTML=roomTableHtml(D);}
+
+/* ---------- PDF report ---------- */
+const REPORT_CSS=`
+:root{--ink:#15202a;--muted:#5a6774;--line:#d4dbe2;--sunk:#eef1f4;--itz:#1f5fbf;--gro:#7c3fc8;--in:#12784a;--out:#c0362c;--cur:#2a78b5;--prev:#d0862a}
+@page{size:A4 landscape;margin:12mm 12mm 14mm}
+*{box-sizing:border-box}
+body{margin:0;font:10.5px/1.45 system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:var(--ink);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 6px}
+.muted,.na{color:var(--muted)}
+header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--ink);padding-bottom:6px;margin-bottom:10px}
+header .meta{text-align:right;color:var(--muted);font-size:10px}
+section{break-inside:avoid;margin-bottom:12px}
+.page{break-before:page}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.tile{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.tile .k{font-size:9.5px;color:var(--muted);font-weight:600}
+.tile .v{font-size:20px;font-weight:800;margin-top:2px}
+.tile .s{font-size:9.5px;color:var(--muted)}
+.up{color:var(--in);font-weight:700}.dn{color:var(--out);font-weight:700}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.chart{border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.chart svg{display:block;width:100%;height:auto}
+.ax{font:13px system-ui,sans-serif;fill:var(--muted)}
+.grid{stroke:var(--line);stroke-width:1}
+.legend{display:flex;gap:12px;font-size:10px;margin-bottom:4px}
+.legend i,.yr i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}.dot.itz{background:var(--itz)}.dot.gro{background:var(--gro)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--line);padding:3px 5px;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font-weight:600;color:var(--muted);font-size:9.5px}
+tfoot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+tfoot tr+tr td{border-top:0}
+tr.cy td{border-bottom-color:transparent}tr.cy td[rowspan]{border-bottom-color:var(--line)}
+td.yr{text-align:left;color:var(--muted);font-size:9.5px}
+table.rooms{font-size:9.5px}table.rooms tr{break-inside:avoid}
+.note{font-size:9.5px;color:var(--muted);margin-top:4px}
+footer{margin-top:8px;font-size:9px;color:var(--muted)}`;
+function reportHtml(sel,Y){
+  const D=anCalc(sel,Y);
+  const now=new Date();const made=`${now.getDate()} ${MONL[now.getMonth()]} ${now.getFullYear()}, ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const chart=(mk,title)=>`<div class="chart"><h2>${title}</h2><div class="legend">${legendHtml(D)}</div>${chartSvg(D,mk,false,260)}</div>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Booking report ${esc(D.hname)} ${Y}</title><style>${REPORT_CSS}</style></head><body>
+<header><div><div class="muted" style="font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase">Booking report</div><h1>${esc(D.hname)} · ${Y} compared with ${D.P}</h1></div>
+<div class="meta">Made ${made}<br>From the imported Everest planning grids</div></header>
+<section><div class="tiles">${tilesHtml(D)}</div></section>
+<section class="charts">${chart('nights','Booked nights per month')}${chart('occ','Occupancy % per month')}</section>
+<section class="charts">${chart('ins','Check-ins per month')}${chart('stay','Average stay (nights per check-in)')}</section>
+<p class="note">${esc(partNote(D,'stay'))} A night counts as booked when the room is booked, has a check-in, or has a check-out + check-in that day. Months that were not imported show as –.</p>
+<div class="page"><section><h2>Month by month</h2><table>${summaryTableHtml(D)}</table>
+<p class="note">Change for occupancy is in percentage points. The last row adds up only the months imported in both years.</p></section></div>
+<div class="page"><h2>Booked days per room · ${Y} vs ${D.P}</h2><table class="rooms">${roomTableHtml(D)}</table>
+<p class="note">Shading shows how full the room was that month. Change compares booked nights on the months imported in both years.</p></div>
+</body></html>`;}
+async function downloadPdf(){
+  const sel=$('#anPdfHotel').value,Y=AN.year,btn=$('#anPdf');
+  if(!anCalc(sel,Y).nMon){toast(`No bookings imported for ${hotelName(sel)} in ${Y}`);return;}
+  await auPing();
+  if(!AU_SERVER){toast('The board server is not running. Start it with start.bat, then try again.');return;}
+  const name=`Booking report ${hotelName(sel).replace('ö','oe')} ${Y}.pdf`;
+  btn.disabled=true;const old=btn.textContent;btn.textContent='Making PDF…';
+  try{
+    const r=await fetch('/api/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({html:reportHtml(sel,Y)})});
+    if(!r.ok||!/pdf/.test(r.headers.get('Content-Type')||'')){let e='Could not make the PDF';try{e=(await r.json()).error||e;}catch(x){}throw new Error(e);}
+    const url=URL.createObjectURL(await r.blob());
+    const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),10000);toast('PDF downloaded: '+name);
+  }catch(e){toast(e.message);}
+  finally{btn.disabled=false;btn.textContent=old;}}
+function setTab(t){ST.tab=t;$('#view-plan').hidden=t!=='plan';$('#view-an').hidden=t!=='an';
+  $('#tab-plan').setAttribute('aria-selected',String(t==='plan'));$('#tab-an').setAttribute('aria-selected',String(t==='an'));
+  try{localStorage.setItem('hotels-board-tab',t);}catch(e){}
+  renderAnalysis();}
+$('#tab-plan').addEventListener('click',()=>setTab('plan'));
+$('#tab-an').addEventListener('click',()=>setTab('an'));
+document.querySelectorAll('[data-anh]').forEach(b=>b.addEventListener('click',()=>{AN.hotel=b.dataset.anh;$('#anPdfHotel').value=AN.hotel;anSave();renderAnalysis();}));
+$('#anPdfHotel').value=AN.hotel;
+$('#anPdf').addEventListener('click',()=>downloadPdf());
+document.querySelectorAll('[data-anm]').forEach(b=>b.addEventListener('click',()=>{AN.metric=b.dataset.anm;anSave();renderAnalysis();}));
+$('#anYear').addEventListener('change',e=>{AN.year=+e.target.value;renderAnalysis();});
+
 /* ---------- misc ---------- */
 let tt;
 function toast(t){const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,2600);}
@@ -782,11 +1093,11 @@ $('#clearAll').addEventListener('click',e=>{const b=e.currentTarget;
 /* ---------- automatic import (needs the local server: start.bat / npm start) ---------- */
 const AU_KEY='hotels-board-auto';
 function auLoad(){let o={};try{o=JSON.parse(localStorage.getItem(AU_KEY)||'{}');}catch(e){}
-  $('#au-months').value=String(o.months===2?2:1);
+  $('#au-months').value=String(o.months===2?2:1);$('#au-back').value=String([0,3,6,12,24].includes(o.back)?o.back:0);
   HOTELS.forEach(h=>{const a=(o.accounts||{})[h.id]||{};$(`#au-${h.id}-user`).value=a.username||'';
     if(a.password){$(`#au-${h.id}-pass`).value=a.password;$('#au-rememberPw').checked=true;}});}
 function auSave(){
-  const o={months:+$('#au-months').value||1,accounts:{}};
+  const o={months:+$('#au-months').value||1,back:+$('#au-back').value||0,accounts:{}};
   HOTELS.forEach(h=>{const a={username:$(`#au-${h.id}-user`).value.trim()};
     if($('#au-rememberPw').checked)a.password=$(`#au-${h.id}-pass`).value;o.accounts[h.id]=a;});
   try{localStorage.setItem(AU_KEY,JSON.stringify(o));}catch(e){}}
@@ -807,10 +1118,10 @@ $('#autoForm').addEventListener('submit',async e=>{
   if(half){msg.className='msg err';msg.textContent=`${half.name}: enter both username and password.`;return;}
   const use=hotels.filter(h=>h.username&&h.password);
   if(!use.length){msg.className='msg err';msg.textContent='Enter the Everest username and password for Itzling, Grödig, or both.';return;}
-  const body={months:+$('#au-months').value||1,hotels:use};
+  const body={months:+$('#au-months').value||1,back:+$('#au-back').value||0,hotels:use};
   await auPing();
   if(!AU_SERVER){msg.className='msg err';msg.textContent='The board server is not running. Double-click start.bat in the Hotel-Management folder, keep its window open, then try again.';return;}
-  btn.disabled=true;btn.textContent='Importing… (about a minute per hotel)';msg.className='msg';msg.textContent='Logging in to Everest: '+use.map(h=>h.name).join(', ')+'… If Everest asks for a Google Authenticator code, an Everest window opens: type the code there and click Login.';auLog([]);
+  btn.disabled=true;btn.textContent=body.back?`Importing ${body.back+body.months} months… (a few minutes per hotel)`:'Importing… (about a minute per hotel)';msg.className='msg';msg.textContent='Logging in to Everest: '+use.map(h=>h.name).join(', ')+'… If Everest asks for a Google Authenticator code, an Everest window opens: type the code there and click Login.';auLog([]);
   try{
     const r=await fetch('/api/scrape',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const res=await r.json();auLog(res.logs||[]);
@@ -827,6 +1138,8 @@ $('#autoForm').addEventListener('submit',async e=>{
   finally{btn.disabled=false;btn.textContent='Log in & import both hotels';}});
 auLoad();auPing();
 
+try{if(localStorage.getItem('hotels-board-tab')==='an')ST.tab='an';}catch(e){}
+setTab(ST.tab);
 render();
 initStore();
 </script>

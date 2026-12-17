@@ -26,10 +26,10 @@ function send(res, code, body, type) {
   res.end(typeof body === 'string' ? body : JSON.stringify(body));
 }
 
-function readBody(req) {
+function readBody(req, max) {
   return new Promise((resolve, reject) => {
     let s = '';
-    req.on('data', c => { s += c; if (s.length > 1e6) { reject(new Error('Request too large')); req.destroy(); } });
+    req.on('data', c => { s += c; if (s.length > (max || 1e6)) { reject(new Error('Request too large')); req.destroy(); } });
     req.on('end', () => { try { resolve(JSON.parse(s || '{}')); } catch (e) { reject(new Error('Bad JSON')); } });
   });
 }
@@ -179,27 +179,45 @@ async function scrapePlanning(page, hotel, opts, log) {
     await settle(page, 1500);
   }
   const months = Math.max(1, Math.min(2, +opts.months || 1));
+  let back = Math.max(0, Math.min(24, Math.floor(+opts.back || 0)));
+  // Past months (for the analysis): step back first, then read every month going forward.
+  if (back) {
+    let before = await scrapeCurrent(page, log);
+    let went = 0;
+    for (; went < back; went++) {
+      const found = await clickMonth(page, -1);
+      if (!found) { log(`${hotel.name}: could not find the "previous month" arrow; past months were not imported`); await saveDebug(page, 'no-prev-button'); break; }
+      await settle(page, 2500);
+      let now;
+      try { now = await scrapeCurrent(page, log); } catch (e) { log(`${hotel.name}: could not read the previous month (${e.message})`); break; }
+      if (signature(now) === signature(before)) { log(`${hotel.name}: the page did not change to the previous month; stopped going back`); break; }
+      before = now;
+    }
+    if (went) log(`${hotel.name}: went back ${went} month${went > 1 ? 's' : ''}`);
+    back = went; // read the months we actually went back, then this month (+ next)
+  }
+  const total = months + back;
   const out = [];
   let days = 0;
-  for (let m = 0; m < months; m++) {
+  for (let m = 0; m < total; m++) {
     let data;
     if (!out.length) data = await scrapeCurrent(page, log);
     else {
       try { data = await scrapeCurrent(page, log); }
-      catch (e) { log(`${hotel.name}: could not read the next month (${e.message}); only this month was imported`); break; }
+      catch (e) { log(`${hotel.name}: could not read the next month (${e.message}); stopped there`); break; }
     }
-    log(`${hotel.name}: read ${data.rows.length} rooms × ${data.rows[0].cells.length} days`);
+    log(`${hotel.name}: read ${data.rows.length} rooms × ${data.rows[0].cells.length} days${data.ml && data.ml[0] ? ' (' + data.ml[0] + ')' : ''}`);
     // Same grid as before → the page did not move on to the next month.
     if (out.length && signature(data) === signature(out[out.length - 1])) {
-      log(`${hotel.name}: the page did not change to the next month; only this month was imported`);
+      log(`${hotel.name}: the page did not change to the next month; stopped there`);
       break;
     }
     out.push(data);
     days += data.rows[0].cells.length;
-    if (m < months - 1) {
-      if (days >= 50) { log(`${hotel.name}: the page already shows ${days} days, no need to switch month`); break; }
-      const found = await clickNextMonth(page);
-      if (!found) { log(`${hotel.name}: could not find the "next month" arrow on the planning page; only this month was imported`); await saveDebug(page, 'no-next-button'); break; }
+    if (m < total - 1) {
+      if (!back && days >= 50) { log(`${hotel.name}: the page already shows ${days} days, no need to switch month`); break; }
+      const found = await clickMonth(page, 1);
+      if (!found) { log(`${hotel.name}: could not find the "next month" arrow on the planning page; stopped there`); await saveDebug(page, 'no-next-button'); break; }
       log(`${hotel.name}: going to the next month (clicked ${found})`);
       await settle(page, 2500);
     }
@@ -209,15 +227,23 @@ async function scrapePlanning(page, hotel, opts, log) {
 
 const signature = d => JSON.stringify([d.months && d.months[0], d.ml && d.ml[0], d.rows.map(r => r.cells.map(c => c.d + (c.k || '') + c.tl + c.br).join(''))]);
 
-/* Find the planning page's "next month" control and click it. Looks for arrow-like
- * buttons/links (›, », >, →, chevron/arrow-right icons, "weiter", "next", ...) that are
- * visible and sit above the booking grid, preferring the one closest to the top-right
- * of the grid's header. Returns a short description of what was clicked, or null. */
-async function clickNextMonth(page) {
+/* Find the planning page's "next month" (dir 1) or "previous month" (dir -1) control and
+ * click it. Looks for arrow-like buttons/links (›, », >, →, chevron/arrow icons, "weiter",
+ * "zurück", "next", "prev", ...) that are visible and sit above the booking grid,
+ * preferring the one closest to the grid's header (right side for next, left for previous).
+ * Returns a short description of what was clicked, or null. */
+async function clickMonth(page, dir) {
   for (const frame of page.frames()) {
-    const desc = await frame.evaluate(() => {
-      const TXT = /^(›|»|>|>>|→|⟩|❯|▶|►|⇒|weiter|vor|vorwärts|nächste[rns]?( monat)?|next( month)?|\+1 monat)$/i;
-      const CLS = /(^|[\s_-])(next|forward|weiter|right|chevron-right|angle-right|arrow-right|caret-right|angle-double-right|fa-forward|glyphicon-chevron-right|fa-step-forward)([\s_-]|$)/i;
+    const desc = await frame.evaluate(dir => {
+      const NEXT = {
+        TXT: /^(›|»|>|>>|→|⟩|❯|▶|►|⇒|weiter|vor|vorwärts|nächste[rns]?( monat)?|next( month)?|\+1 monat)$/i,
+        CLS: /(^|[\s_-])(next|forward|weiter|right|chevron-right|angle-right|arrow-right|caret-right|angle-double-right|fa-forward|glyphicon-chevron-right|fa-step-forward)([\s_-]|$)/i,
+        LBL: /n[äa]chste|weiter|next/i, NOT: /prev|back|zurück|left|vorig/i };
+      const PREV = {
+        TXT: /^(‹|«|<|<<|←|⟨|❮|◀|◄|⇐|zurück|vorige[rns]?( monat)?|vorheriger?( monat)?|prev(ious)?( month)?|back|-1 monat)$/i,
+        CLS: /(^|[\s_-])(prev|previous|back|backward|zurück|left|chevron-left|angle-left|arrow-left|caret-left|angle-double-left|fa-backward|glyphicon-chevron-left|fa-step-backward)([\s_-]|$)/i,
+        LBL: /vorige|vorherige|zurück|prev|previous/i, NOT: /next|forward|weiter|right|n[äa]chste/i };
+      const { TXT, CLS, LBL, NOT } = dir < 0 ? PREV : NEXT;
       const vis = el => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.1; };
       const cls = el => (typeof el.className === 'string' ? el.className : (el.getAttribute('class') || ''));
       const grid = document.querySelector('.planning1-item-day');
@@ -228,22 +254,22 @@ async function clickNextMonth(page) {
         const t = (el.innerText || el.value || '').replace(/\s+/g, ' ').trim();
         const label = [cls(el), el.getAttribute('title') || '', el.getAttribute('aria-label') || '', el.getAttribute('alt') || '', el.getAttribute('data-original-title') || ''].join(' ');
         const textHit = t && t.length <= 20 && TXT.test(t);
-        const clsHit = CLS.test(label) || /n[äa]chste|weiter|next/i.test(label);
+        const clsHit = CLS.test(label) || LBL.test(label);
         if (!textHit && !clsHit) return;
-        if (/prev|back|zurück|left|vorig/i.test(label + ' ' + t)) return;
+        if (NOT.test(label + ' ' + t)) return;
         const target = el.closest('a,button,[onclick],[role=button],input[type=button]') || el;
         if (!vis(target)) return;
         const r = target.getBoundingClientRect(), top = r.top + window.scrollY;
         if (r.width > 260 || r.height > 120) return;
-        // Above the grid scores best; further right scores better (next arrows usually sit right of the month name).
-        const score = (top <= gridTop + 5 ? 1000 : 0) - Math.abs(gridTop - top) / 10 + r.left / 100 + (textHit ? 5 : 0);
+        // Above the grid scores best; next arrows usually sit right of the month name, previous arrows left of it.
+        const score = (top <= gridTop + 5 ? 1000 : 0) - Math.abs(gridTop - top) / 10 + dir * r.left / 100 + (textHit ? 5 : 0);
         cands.push({ target, score, d: (t || label.trim()).slice(0, 40) });
       });
       if (!cands.length) return null;
       cands.sort((a, b) => b.score - a.score);
       cands[0].target.setAttribute('data-ev-next', '1');
       return cands[0].d || 'arrow';
-    }).catch(() => null);
+    }, dir).catch(() => null);
     if (desc) {
       await frame.locator('[data-ev-next]').first().click({ timeout: 5000 }).catch(() => {});
       await frame.evaluate(() => { const e = document.querySelector('[data-ev-next]'); if (e) e.removeAttribute('data-ev-next'); }).catch(() => {});
@@ -292,6 +318,22 @@ async function handleScrape(body) {
   return { ok: true, results, logs };
 }
 
+/* Report PDF: the board sends a finished HTML report; print it with Chromium.
+ * JavaScript is off and the page cannot load anything from the network. */
+async function makePdf(html) {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const ctx = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'light' });
+    await ctx.route('**/*', r => r.abort());
+    const page = await ctx.newPage();
+    await page.setContent(html, { waitUntil: 'load', timeout: 30000 });
+    return await page.pdf({ format: 'A4', landscape: true, printBackground: true, preferCSSPageSize: true,
+      displayHeaderFooter: true, headerTemplate: '<span></span>',
+      footerTemplate: '<div style="font:8px system-ui,sans-serif;color:#5a6774;width:100%;text-align:right;padding:0 12mm">Page <span class="pageNumber"></span> of <span class="totalPages"></span></div>',
+      margin: { top: '12mm', bottom: '14mm', left: '12mm', right: '12mm' } });
+  } finally { await browser.close().catch(() => {}); }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/api/ping') return send(res, 200, { ok: true });
@@ -302,6 +344,16 @@ const server = http.createServer(async (req, res) => {
     try { send(res, 200, await handleScrape(await readBody(req))); }
     catch (e) { console.log('  Failed:', e.message); send(res, 200, { ok: false, error: e.message, logs: e.logs || [] }); }
     finally { busy = false; }
+    return;
+  }
+  if (url.pathname === '/api/pdf' && req.method === 'POST') {
+    try {
+      const { html } = await readBody(req, 8e6);
+      if (typeof html !== 'string' || !html.startsWith('<!doctype html>')) throw new Error('No report to print');
+      const pdf = await makePdf(html);
+      res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': pdf.length, 'Cache-Control': 'no-store' });
+      res.end(pdf);
+    } catch (e) { console.log('  PDF failed:', e.message); send(res, 500, { ok: false, error: 'Could not make the PDF: ' + e.message }); }
     return;
   }
   const name = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));

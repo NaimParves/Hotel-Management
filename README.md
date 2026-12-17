@@ -20,6 +20,7 @@ Each hotel has its own Everest account, so there are two login boxes: **Itzling 
 
 Under **More settings**:
 - **Months to import** — 1 month (this month) or 2 months (this month + next month). For 2 months the importer clicks the next-month arrow on the planning page by itself.
+- **Past months to import** — 3, 6, 12 or 24 months back, for the Analysis tab. The importer clicks the previous-month arrow that many times, then reads each month going forward. Past months are kept, so after one long import you can set this back to None.
 - If an import fails, a screenshot of the Everest page is saved in `debug/`.
 
 Logins are only sent to the local server on this computer. Passwords are not saved unless you tick *Remember passwords on this computer*.
@@ -27,6 +28,18 @@ Logins are only sent to the local server on this computer. Passwords are not sav
 ## Cleaning plan
 
 Assign people in the **Week overview**: click a person's day to switch Itzling (I) → Grödig (G) → both hotels (IG) → Frei (F) → empty. If someone starts later, pick the time under that day (e.g. "from 12:00"); it shows in the Week plan and the downloaded image. Click a name to rename it.
+
+## Analysis
+
+The **Analysis** tab (next to *Cleaning plan*) works from the imported bookings:
+- Tiles: booked nights, occupancy, check-ins and average stay for the chosen year, with the change against the same months last year.
+- Chart: booked nights, occupancy %, check-ins or average stay per month, last year next to this year. Hover a month for the numbers; *Show as table* lists them.
+- Booked days per room: every apartment × month, shaded by how full it was.
+- Filter by Both hotels / Itzling / Grödig and pick the year.
+
+**PDF report:** pick *Both hotels*, *Itzling* or *Grödig* next to **Download PDF**. The PDF (A4 landscape, 3 pages) has the headline numbers, four monthly charts, a month-by-month table and the booked days per room, for the chosen year against the year before. The board server makes the PDF, so it must be running.
+
+To compare with last year, import past months first (*More settings → Past months to import → Last 24 months*).
 
 ## Clear all data
 
