@@ -102,6 +102,12 @@ table.an tfoot tr+tr td{border-top:0}
 table.an tbody tr.py td{border-bottom:1px solid var(--line)}
 .an-note{font-size:13px;color:var(--muted)}
 
+/* bookmark import */
+.bmsteps{margin:0;padding-left:20px;display:grid;gap:8px;font-size:14px}
+.bmlink{display:inline-flex;align-items:center;gap:6px;margin:0 6px;padding:6px 12px;border-radius:7px;background:var(--accent);color:var(--accent-ink);font-weight:700;text-decoration:none;cursor:grab}
+kbd{font:12px var(--f-mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
+.pick{border:1px solid var(--both);background:var(--both-soft);border-radius:8px;padding:12px 14px;display:grid;gap:8px}
+
 /* import */
 .imp{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:18px}
 @media (max-width:900px){.imp{grid-template-columns:1fr}}
@@ -285,9 +291,9 @@ table{border-collapse:collapse;width:100%}
   </header>
 
   <section class="panel" aria-labelledby="auto-h">
-    <div class="panel-head"><h2 id="auto-h">Automatic import from Everest</h2>
-      <div class="row-btns"><button type="button" id="clearAll" class="danger">Clear all data</button></div></div>
-    <form id="autoForm" autocomplete="off" class="stack" style="gap:14px">
+    <div class="panel-head"><h2 id="auto-h">Import from Everest</h2>
+      <div class="row-btns"><button type="button" id="bkSave" title="Save all bookings, plans and names to a file">Download backup</button><button type="button" id="bkLoad" title="Load a backup file made with Download backup">Load backup</button><input type="file" id="bkFile" accept=".json,application/json" hidden><button type="button" id="clearAll" class="danger">Clear all data</button></div></div>
+    <form id="autoForm" autocomplete="off" class="stack" style="gap:14px" hidden>
       <div class="auto">
         <fieldset class="hlogin itz"><legend><span class="dot itz"></span> Itzling login</legend>
           <div class="two">
@@ -328,6 +334,22 @@ table{border-collapse:collapse;width:100%}
       </details>
       <p class="muted" style="font-size:13px" id="au-note">Fill in one hotel or both. Each login opens that hotel's Everest planning page and reads it automatically. Logins are only sent to the board server running on this computer.</p>
     </form>
+    <!-- import with the bookmark (works on GitHub Pages: no server needed) -->
+    <details id="bmWrap" class="how" hidden><summary id="bmSum">Other way to import: the “Send to board” bookmark</summary>
+    <div id="bmImport" class="stack" style="gap:12px;margin-top:10px">
+      <p class="muted" style="font-size:13.5px" id="bmIntro">Import straight from Everest with a bookmark. Your Everest login stays in your own browser.</p>
+      <ol class="bmsteps">
+        <li><b>Once:</b> drag this button to your browser's bookmarks bar
+          <a class="bmlink" id="bmLink" href="#" draggable="true" title="Drag me to the bookmarks bar">⇪ Send to board</a>
+          <span class="muted" style="font-size:12.5px">(no bookmarks bar? Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>, or <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on a Mac)</span></li>
+        <li>Log in to <a href="https://booking.onestephost.com/everest/login.php?goto=%2Feverest%2Fcockpit%2Fplanning1%2F" target="_blank" rel="noopener">Everest</a> for <b>Itzling</b> or <b>Grödig</b> and open the <b>planning</b> page.</li>
+        <li>Click <b>Send to board</b> in your bookmarks bar. Choose how many past months to send as well. The board opens and fills in by itself.</li>
+        <li>Repeat for the other hotel.</li>
+      </ol>
+      <p class="msg" id="bmMsg" role="status"></p>
+      <div id="bmPick" class="pick" hidden></div>
+    </div>
+    </details>
   </section>
 
   <nav class="tabs" role="tablist" aria-label="Board sections">
@@ -665,7 +687,7 @@ function render(){
 function renderStatus(){
   const ex=HOTELS.filter(h=>DER[h.id].example).map(h=>h.name);
   const where=store.kind==='db'?'Saved for everyone with access to this page':store.kind==='local'?'Saved in this browser only':'Loading…';
-  $('#status').innerHTML=(ex.length===HOTELS.length?'<span class="pill example">No data yet: log in below to import</span>':ex.length?`<span class="pill example">Not imported yet: ${ex.join(' & ')}</span>`:'<span class="pill live">Live data</span>')+
+  $('#status').innerHTML=(ex.length===HOTELS.length?'<span class="pill example">No data yet: import from Everest below</span>':ex.length?`<span class="pill example">Not imported yet: ${ex.join(' & ')}</span>`:'<span class="pill live">Live data</span>')+
     `<span>${ST.loaded?where:'Loading saved data…'}</span>`+(ST.readOnly?'<span class="pill">View only</span>':'');}
 const WDDE=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const MONDE=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'];
@@ -995,7 +1017,7 @@ async function downloadPdf(){
   const sel=$('#anPdfHotel').value,Y=AN.year,btn=$('#anPdf');
   if(!anCalc(sel,Y).nMon){toast(`No bookings imported for ${hotelName(sel)} in ${Y}`);return;}
   await auPing();
-  if(!AU_SERVER){toast('The board server is not running. Start it with start.bat, then try again.');return;}
+  if(!AU_SERVER){printReport(sel,Y);toast('In the print window, choose “Save as PDF” as the printer');return;}
   const name=`Booking report ${hotelName(sel).replace('ö','oe')} ${Y}.pdf`;
   btn.disabled=true;const old=btn.textContent;btn.textContent='Making PDF…';
   try{
@@ -1090,6 +1112,112 @@ $('#clearAll').addEventListener('click',e=>{const b=e.currentTarget;
   $('#au-msg').textContent='';$('#au-log').hidden=true;
   render();toast('All bookings and plans cleared. You can import again.');});
 
+/* ---------- which import is offered: login form (local server) or the bookmark (GitHub Pages / no server) ---------- */
+function applyImportMode(){
+  $('#autoForm').hidden=!AU_SERVER;
+  $('#bmWrap').hidden=false;
+  $('#bmSum').hidden=!AU_SERVER;
+  if(!AU_SERVER)$('#bmWrap').open=true;
+  $('#anPdf').textContent=AU_SERVER?'Download PDF':'Save as PDF…';}
+
+/* ---------- "Send to board" bookmark ---------- */
+const EVEREST_ORIGIN='https://booking.onestephost.com';
+const BOARD_URL=location.origin+location.pathname;
+async function buildBookmark(){
+  const link=$('#bmLink');
+  if(location.protocol==='file:'){link.removeAttribute('href');$('#bmIntro').innerHTML='<b style="color:var(--out)">Open the board from its web address</b> (GitHub Pages or http://localhost:3000) to use the bookmark.';return;}
+  try{
+    const [a,b]=await Promise.all(['everest-scrape.js','everest-bookmark.js'].map(f=>fetch(f,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(f);return r.text();})));
+    link.href='javascript:'+encodeURIComponent(`(function(){${a}\n;${b}\n;evSend(${JSON.stringify(BOARD_URL)});})()`);
+  }catch(e){link.removeAttribute('href');$('#bmMsg').className='msg err';$('#bmMsg').textContent='Could not prepare the bookmark ('+e.message+' missing). Reload the page.';}}
+$('#bmLink').addEventListener('click',e=>{e.preventDefault();toast('Drag this button to your bookmarks bar, then click it on the Everest planning page');});
+
+/* Only plain grid data from the Everest site is accepted. */
+function cleanScrape(d){
+  if(!d||d.type!=='everest-scrape'||!Array.isArray(d.rows)||!d.rows.length||d.rows.length>200)return null;
+  const str=(v,n)=>typeof v==='string'?v.slice(0,n):'';
+  const rows=d.rows.map(r=>({room:str(r&&r.room,200).trim(),cells:(Array.isArray(r&&r.cells)?r.cells:[]).slice(0,70).map(c=>({d:+(c&&c.d),tl:str(c.tl,2),br:str(c.br,2),m:str(c.m,6),c:str(c.c,20),k:str(c.k,80),t:str(c.t,160)})).filter(c=>Number.isInteger(c.d)&&c.d>=1&&c.d<=31)})).filter(r=>r.room&&r.cells.length);
+  if(!rows.length)return null;
+  const arr=(v,n)=>Array.isArray(v)?v.slice(0,n):[];
+  return {type:'everest-scrape',v:1,url:str(d.url,300),at:str(d.at,40)||new Date().toISOString(),
+    head:arr(d.head,70).map(h=>({d:+(h&&h.d),w:h&&Number.isInteger(h.w)?h.w:null})),ml:arr(d.ml,70).map(x=>str(x,40)),months:arr(d.months,30).map(x=>str(x,40)),rows};}
+const PREFIX_KEY='hotels-board-prefix';
+const prefixOf=name=>name.split('|')[0].trim().slice(0,40);
+function guessHotel(raw){
+  const names=raw.rows.map(r=>r.room);let best=null,bn=0;
+  HOTELS.forEach(h=>{const n=names.filter(x=>DER[h.id].rooms.includes(x)).length;if(n>bn){bn=n;best=h.id;}});
+  if(best)return best;
+  try{const m=JSON.parse(localStorage.getItem(PREFIX_KEY)||'{}');return m[prefixOf(names[0])]||null;}catch(e){return null;}}
+function rememberHotel(raw,hid){try{const m=JSON.parse(localStorage.getItem(PREFIX_KEY)||'{}');m[prefixOf(raw.rows[0].room)]=hid;localStorage.setItem(PREFIX_KEY,JSON.stringify(m));}catch(e){}}
+const BM={seen:new Map(),waiting:[],done:[]};
+function bmShow(){
+  const msg=$('#bmMsg');
+  if(BM.done.length){msg.className='msg ok';msg.textContent='Imported from Everest: '+BM.done.join(' · ');}
+  const pick=$('#bmPick');
+  if(!BM.waiting.length){pick.hidden=true;return;}
+  const r=BM.waiting[0];
+  pick.hidden=false;
+  pick.innerHTML=`<div><b>Which hotel is this?</b> ${BM.waiting.length>1?`(${BM.waiting.length} months waiting) `:''}Rooms: ${esc(r.rows.slice(0,3).map(x=>short(x.room)).join(', '))}${r.rows.length>3?'…':''} <span class="muted">(${esc(prefixOf(r.rows[0].room))})</span></div>
+    <div class="row-btns">${HOTELS.map(h=>`<button type="button" class="${h.cls}" data-bmh="${h.id}">${h.name}</button>`).join('')}<button type="button" data-bmh="">Skip</button></div>`;}
+function bmImport(raw,hid){
+  const o=importRaw(raw,hid);
+  if(o){BM.done.push(`${HN[hid]} ${o.range}${o.unk?` (${o.unk} unreadable cells)`:''}`);toast(`${HN[hid]}: ${o.range} imported`);}
+  return o;}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-bmh]');if(!b)return;
+  const hid=b.dataset.bmh,list=BM.waiting.splice(0);
+  if(hid){rememberHotel(list[0],hid);list.forEach(r=>bmImport(r,hid));}
+  bmShow();});
+window.addEventListener('message',e=>{
+  if(e.origin!==EVEREST_ORIGIN)return;
+  const m=e.data;if(!m||m.type!=='everest-import'||typeof m.id!=='string')return;
+  const reply=a=>{try{e.source.postMessage({type:'everest-ack',id:m.id,...a},e.origin);}catch(x){}};
+  if(BM.seen.has(m.id)){reply(BM.seen.get(m.id));return;}
+  let ack;
+  const raw=cleanScrape(m.data);
+  if(!raw)ack={ok:false,msg:'no grid data'};
+  else if(ST.readOnly)ack={ok:false,msg:'board is view-only'};
+  else{
+    const hid=guessHotel(raw);
+    if(hid){const o=bmImport(raw,hid);ack={ok:!!o,msg:o?`${HN[hid]}: ${o.range}, ${o.rooms} rooms`:'not imported'};}
+    else{BM.waiting.push(raw);ack={ok:true,msg:'received – choose the hotel in the board'};}
+  }
+  BM.seen.set(m.id,ack);reply(ack);bmShow();
+  if(ack.ok)document.querySelector('#bmWrap').scrollIntoView({block:'nearest'});});
+/* another tab of the board imported or changed something: reload it here */
+window.addEventListener('storage',e=>{if(e.key===LOCAL_KEY&&store.kind==='local'){localLoad();render();}});
+
+/* ---------- backup: move the data between browsers (e.g. from the laptop to GitHub Pages) ---------- */
+$('#bkSave').addEventListener('click',()=>{
+  const o={type:'hotels-board-backup',v:1,at:new Date().toISOString(),bookings:ST.bookings,plan:ST.plan,names:ST.names,binAnchor:ST.binAnchor};
+  const url=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=`check-in-board-backup-${todayIso}.json`;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),10000);
+  toast(`Backup saved: ${Object.keys(ST.bookings).length} hotel-months`);});
+$('#bkLoad').addEventListener('click',()=>{if(ST.readOnly){toast('You can view this board but not change it.');return;}$('#bkFile').value='';$('#bkFile').click();});
+$('#bkFile').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0];if(!f)return;
+  let o;try{o=JSON.parse(await f.text());}catch(x){toast('That file is not a board backup.');return;}
+  if(!o||o.type!=='hotels-board-backup'||typeof o.bookings!=='object'){toast('That file is not a board backup.');return;}
+  let nb=0,np=0;
+  Object.entries(o.bookings||{}).forEach(([k,v])=>{if(v&&HN[v.hotel]&&/^\d{4}-\d{2}$/.test(v.month||'')&&Array.isArray(v.rooms)&&k===`${v.hotel}_${v.month}`){ST.bookings[k]=v;writeDoc('bookings/'+k,v,0);nb++;}});
+  Object.entries(o.plan||{}).forEach(([k,v])=>{if(/^\d{4}-\d{2}$/.test(k)&&v&&typeof v==='object'){ST.plan[k]=v;writeDoc('plan/'+k,v,0);np++;}});
+  if(Array.isArray(o.names)&&o.names.length){ST.names=o.names.slice(0,4).map(String);if(store.kind==='db')writeDoc('settings/staff',{names:ST.names},0);}
+  if(typeof o.binAnchor==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(o.binAnchor)){ST.binAnchor=o.binAnchor;if(store.kind==='db')writeDoc('settings/tasks',{binAnchor:ST.binAnchor},0);}
+  if(store.kind!=='db')localSave();
+  render();toast(`Backup loaded: ${nb} hotel-months of bookings, ${np} months of plans`);});
+
+/* ---------- PDF without the server: print the report and choose "Save as PDF" ---------- */
+function printReport(sel,Y){
+  const f=document.createElement('iframe');
+  f.setAttribute('aria-hidden','true');f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  f.srcdoc=reportHtml(sel,Y);
+  f.onload=()=>setTimeout(()=>{
+    const t=document.title;document.title=`Booking report ${hotelName(sel).replace('ö','oe')} ${Y}`;
+    try{f.contentWindow.focus();f.contentWindow.print();}catch(e){toast('The browser blocked printing.');}
+    document.title=t;setTimeout(()=>f.remove(),2000);},250);
+  document.body.appendChild(f);}
+
 /* ---------- automatic import (needs the local server: start.bat / npm start) ---------- */
 const AU_KEY='hotels-board-auto';
 function auLoad(){let o={};try{o=JSON.parse(localStorage.getItem(AU_KEY)||'{}');}catch(e){}
@@ -1103,10 +1231,11 @@ function auSave(){
   try{localStorage.setItem(AU_KEY,JSON.stringify(o));}catch(e){}}
 let AU_SERVER=false;
 async function auPing(){
-  if(location.protocol==='file:'){AU_SERVER=false;}
+  if(location.protocol==='file:'||!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)){AU_SERVER=false;}
   else{try{const r=await fetch('/api/ping',{cache:'no-store'});AU_SERVER=r.ok&&(await r.json()).ok;}catch(e){AU_SERVER=false;}}
   if(AU_SERVER){$('#au-note').textContent='Fill in one hotel or both. Each login opens that hotel\'s Everest planning page and reads it automatically. Logins are only sent to the board server running on this computer.';}
-  else{$('#au-note').innerHTML='<b style="color:var(--out)">The local board server is not running.</b> Double-click <b>start.bat</b> in the project folder and use the board at <b>http://localhost:3000</b>.';}}
+  else{$('#au-note').innerHTML='<b style="color:var(--out)">The local board server is not running.</b> Double-click <b>start.bat</b> in the project folder and use the board at <b>http://localhost:3000</b>.';}
+  applyImportMode();}
 function auLog(lines){const el=$('#au-log');el.hidden=!lines.length;el.textContent=lines.join('\n');el.scrollTop=el.scrollHeight;}
 $('#autoForm').addEventListener('submit',async e=>{
   e.preventDefault();
@@ -1136,7 +1265,7 @@ $('#autoForm').addEventListener('submit',async e=>{
   }catch(err){msg.className='msg err';
     msg.textContent=err instanceof TypeError?'Lost connection to the board server during the import. Check that the start.bat window is still open (and shows no error), then try again.':err.message;}
   finally{btn.disabled=false;btn.textContent='Log in & import both hotels';}});
-auLoad();auPing();
+auLoad();auPing();buildBookmark();
 
 try{if(localStorage.getItem('hotels-board-tab')==='an')ST.tab='an';}catch(e){}
 setTab(ST.tab);

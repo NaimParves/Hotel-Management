@@ -2,7 +2,17 @@
 
 Check-ins, check-outs and the cleaning plan for both hotels, with automatic import from Everest (booking.onestephost.com).
 
-## Start
+## Use it online (GitHub Pages)
+
+The board also runs as a plain web page: **https://naimparves.github.io/Hotel-Management/** (after GitHub Pages is switched on, see below). No server and no installation needed; it works in any browser, also on a phone.
+
+- **Import:** drag the **⇪ Send to board** button from the import panel to your bookmarks bar (once). Log in to Everest in your own browser, open the planning page and click the bookmark. It asks how many past months to send as well, opens the board and fills it in. The first time, the board asks whether the rooms belong to Itzling or Grödig and remembers it.
+- **PDF report:** *Save as PDF…* opens the print window with the report; choose **Save as PDF**.
+- **Data** is saved in the browser you use. To move it (for example from the laptop board to the online board, or to another computer), use **Download backup** in one and **Load backup** in the other.
+
+To switch GitHub Pages on: repository **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main`, folder `/ (root)` → Save**. A minute later the board is live at the address above.
+
+## Start (laptop, fully automatic import)
 
 1. Install [Node.js](https://nodejs.org) (once).
 2. Double-click **start.bat**. The first start installs everything (takes a few minutes), then the board opens at <http://localhost:3000>.
